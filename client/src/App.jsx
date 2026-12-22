@@ -14,6 +14,7 @@ import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderTrackingPage from './pages/OrderTrackingPage';
 import FavoritesPage from './pages/FavoritesPage';
+import SwiggyLivePage from './pages/SwiggyLivePage';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderTrackingPage />} />
           <Route path="/favorites" element={<FavoritesPage />} />
+          <Route path="/live" element={<SwiggyLivePage />} />
           <Route path="*" element={<Navigate to="/restaurants" replace />} />
         </Routes>
       </main>

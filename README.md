@@ -6,6 +6,12 @@ A full-stack **React 18 + Vite + Node.js/Express** food discovery and ordering a
 
 ## Key Features
 
+### Real Swiggy Data (Official MCP Integration)
+- **Live Swiggy Mode (`/live`)**: Connects directly to Swiggy's **official Food MCP server** (`https://mcp.swiggy.com/food`) via **OAuth 2.1 + PKCE (`S256`)** and RFC 7591 Dynamic Client Registration.
+- **Real Nearby Addresses, Restaurants & Menus**: Sign in with your phone number & OTP directly on Swiggy's consent screen — AajKyaKhaoge never sees your password or writes OAuth tokens to disk.
+- **Safe Read-Only Explorer**: Allows discovering real restaurants, addresses, and menus via JSON-RPC 2.0 Streamable HTTP while **blocking order/cart mutation tools** (`place_food_order`, `update_food_cart`, `apply_food_coupon`, etc.) so nothing can accidentally spend real money.
+- **Curated Local Catalog Fallback (`/restaurants`)**: 12 curated restaurants across 5 cities remain available without signing in to Swiggy.
+
 ### Discovery & Browsing
 - **City Selection & Filtering**: Switch between **Bengaluru, Mumbai, Delhi NCR, Hyderabad, Pune**, or browse all cities.
 - **Cuisine Carousel**: Tap cuisines (`Biryani`, `Pizza`, `Burgers`, `South Indian`, `Chinese`, `Desserts`, etc.) to filter live.

@@ -6,6 +6,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  Radio,
   Search,
   ShoppingBag,
   Tag,
@@ -47,6 +48,11 @@ export default function Navbar() {
         </div>
 
         <nav className="nav-links" aria-label="Main navigation">
+          <NavLink to="/live" className="nav-link">
+            <Radio size={17} color="#1ba672" />
+            <span className="nav-label">Swiggy Live</span>
+          </NavLink>
+
           <NavLink to="/search" className="nav-link">
             <Search size={18} />
             <span className="nav-label">Search</span>
