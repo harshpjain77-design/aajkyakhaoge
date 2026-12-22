@@ -6,34 +6,18 @@ import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
 
 export default function OrdersPage() {
-  const { user, openAuth, setCart, toast } = useApp();
+  const { setCart, toast } = useApp();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!user) return;
     setLoading(true);
     apiFetch('/api/orders')
       .then((d) => setOrders(d.orders || []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [user]);
-
-  if (!user) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 90 }}>
-        <div className="empty-state-icon">
-          <Package size={30} />
-        </div>
-        <h2>Sign in to see your orders</h2>
-        <p>View past orders, track active deliveries, and reorder in one click.</p>
-        <button type="button" className="btn btn-primary" onClick={() => openAuth('login')}>
-          Sign In
-        </button>
-      </div>
-    );
-  }
+  }, []);
 
   const handleReorder = async (orderId) => {
     try {
@@ -52,7 +36,7 @@ export default function OrdersPage() {
         My Orders
       </h1>
       <p className="section-subtitle" style={{ marginBottom: 24 }}>
-        All orders persisted on the backend for {user.name}.
+        Track your orders and reorder your favorites in one click.
       </p>
 
       {loading ? (

@@ -1,5 +1,3 @@
-const bcrypt = require('bcryptjs');
-
 const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
 
 const IMAGES = {
@@ -430,39 +428,11 @@ const RESTAURANTS = [
 ];
 
 function createInitialData() {
-  const demoPasswordHash = bcrypt.hashSync('Demo@1234', 10);
-  const demoUserId = 'user-demo-001';
-  const now = new Date().toISOString();
-
   return {
-    users: [
-      {
-        id: demoUserId,
-        name: 'Aarav Sharma',
-        email: 'demo@aajkyakhaoge.in',
-        mobile: '9999999999',
-        passwordHash: demoPasswordHash,
-        createdAt: now,
-      },
-    ],
-    addresses: [
-      {
-        id: 'addr-demo-home',
-        userId: demoUserId,
-        label: 'Home',
-        flatNo: 'Flat 402, Lotus Residency',
-        street: '100 Feet Road, Indiranagar',
-        landmark: 'Near Metro Station',
-        city: 'Bengaluru',
-        pincode: '560038',
-        createdAt: now,
-      },
-    ],
+    addresses: [],
     carts: {},
     orders: [],
-    favorites: {
-      [demoUserId]: ['rest-nizam-biryani', 'rest-crust-theory'],
-    },
+    favorites: {},
     restaurants: RESTAURANTS,
     coupons: COUPONS,
     cities: CITIES,

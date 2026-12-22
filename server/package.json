@@ -1,8 +1,8 @@
 {
-  "name": "aajkyakhaoge-server",
+  "name": "swiggy-clone-server",
   "version": "2.0.0",
   "private": true,
-  "description": "REST API for AajKyaKhaoge food delivery platform",
+  "description": "REST API for Swiggy Clone (Food for Thought Challenge prototype)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -10,13 +10,10 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
-    "express-rate-limit": "^7.4.1",
     "helmet": "^8.0.0",
-    "jsonwebtoken": "^9.0.2",
     "zod": "^3.23.8"
   },
   "engines": {

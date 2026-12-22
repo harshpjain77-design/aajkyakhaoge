@@ -7,7 +7,7 @@ const FALLBACK_SVG =
       <rect width="400" height="260" fill="#fff3e8"/>
       <circle cx="200" cy="120" r="52" fill="#ffd5b0"/>
       <text x="200" y="132" text-anchor="middle" font-size="34" font-family="Arial" fill="#fc8019">🍽</text>
-      <text x="200" y="205" text-anchor="middle" font-size="16" font-weight="700" font-family="Arial" fill="#9a3412">AajKyaKhaoge</text>
+      <text x="200" y="205" text-anchor="middle" font-size="18" font-weight="800" font-family="Arial" fill="#fc8019">Swiggy</text>
     </svg>`
   );
 

@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext';
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
-  const { user, openAuth, setCart, toast } = useApp();
+  const { setCart, toast } = useApp();
   const navigate = useNavigate();
 
   const [order, setOrder] = useState(null);
@@ -14,7 +14,6 @@ export default function OrderTrackingPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user) return;
     let active = true;
 
     const load = () => {
@@ -39,18 +38,7 @@ export default function OrderTrackingPage() {
       active = false;
       clearInterval(timer);
     };
-  }, [id, user]);
-
-  if (!user) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 90 }}>
-        <h2>Sign in to track your order</h2>
-        <button type="button" className="btn btn-primary" onClick={() => openAuth('login')}>
-          Sign In
-        </button>
-      </div>
-    );
-  }
+  }, [id]);
 
   if (loading) {
     return (

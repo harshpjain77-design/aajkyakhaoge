@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiFetch, getStoredToken, setStoredToken } from '../api/client';
+import { apiFetch } from '../api/client';
 
 const AppContext = createContext(null);
 
@@ -19,15 +19,12 @@ const EMPTY_CART = {
 };
 
 export function AppProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
   const [cart, setCart] = useState(EMPTY_CART);
   const [favoriteIds, setFavoriteIds] = useState([]);
   const [cities, setCities] = useState([]);
   const [selectedCity, setSelectedCityState] = useState(
-    () => localStorage.getItem('akk_city') || 'All Cities'
+    () => localStorage.getItem('swiggy_city') || 'All Cities'
   );
-  const [authModal, setAuthModal] = useState({ open: false, mode: 'login' });
   const [locationOpen, setLocationOpen] = useState(false);
   const [replacePrompt, setReplacePrompt] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -37,19 +34,15 @@ export function AppProvider({ children }) {
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, 3000);
   }, []);
 
   const setSelectedCity = useCallback((cityName) => {
     setSelectedCityState(cityName);
-    localStorage.setItem('akk_city', cityName);
+    localStorage.setItem('swiggy_city', cityName);
   }, []);
 
   const refreshCart = useCallback(async () => {
-    if (!getStoredToken()) {
-      setCart(EMPTY_CART);
-      return;
-    }
     try {
       const data = await apiFetch('/api/cart');
       setCart(data);
@@ -59,10 +52,6 @@ export function AppProvider({ children }) {
   }, []);
 
   const refreshFavorites = useCallback(async () => {
-    if (!getStoredToken()) {
-      setFavoriteIds([]);
-      return;
-    }
     try {
       const data = await apiFetch('/api/favorites');
       setFavoriteIds(data.favoriteIds || []);
@@ -75,62 +64,12 @@ export function AppProvider({ children }) {
     apiFetch('/api/restaurants/meta/cities')
       .then((d) => setCities(d.cities || []))
       .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      setAuthReady(true);
-      return;
-    }
-    apiFetch('/api/auth/me')
-      .then(async (d) => {
-        setUser(d.user);
-        await Promise.all([refreshCart(), refreshFavorites()]);
-      })
-      .catch(() => {
-        setStoredToken('');
-        setUser(null);
-        setCart(EMPTY_CART);
-        setFavoriteIds([]);
-      })
-      .finally(() => setAuthReady(true));
+    refreshCart();
+    refreshFavorites();
   }, [refreshCart, refreshFavorites]);
-
-  const openAuth = useCallback((mode = 'login') => {
-    setAuthModal({ open: true, mode });
-  }, []);
-
-  const closeAuth = useCallback(() => {
-    setAuthModal((prev) => ({ ...prev, open: false }));
-  }, []);
-
-  const loginSuccess = useCallback(
-    async (token, nextUser) => {
-      setStoredToken(token);
-      setUser(nextUser);
-      closeAuth();
-      await Promise.all([refreshCart(), refreshFavorites()]);
-      toast(`Welcome, ${nextUser.name.split(' ')[0]}!`, 'success');
-    },
-    [closeAuth, refreshCart, refreshFavorites, toast]
-  );
-
-  const logout = useCallback(() => {
-    setStoredToken('');
-    setUser(null);
-    setCart(EMPTY_CART);
-    setFavoriteIds([]);
-    toast('Signed out.');
-  }, [toast]);
 
   const addItemToCart = useCallback(
     async (restaurantId, itemId, { quantity = 1, replaceCart = false } = {}) => {
-      if (!user) {
-        openAuth('login');
-        toast('Please sign in to add items to your cart.');
-        return false;
-      }
       try {
         const data = await apiFetch('/api/cart/items', {
           method: 'POST',
@@ -155,7 +94,7 @@ export function AppProvider({ children }) {
         return false;
       }
     },
-    [user, openAuth, toast]
+    [toast]
   );
 
   const confirmReplaceCart = useCallback(async () => {
@@ -168,7 +107,6 @@ export function AppProvider({ children }) {
 
   const updateCartQuantity = useCallback(
     async (itemId, quantity) => {
-      if (!user) return;
       try {
         const data = await apiFetch(`/api/cart/items/${itemId}`, {
           method: 'PATCH',
@@ -179,18 +117,17 @@ export function AppProvider({ children }) {
         toast(err.message || 'Could not update cart.', 'error');
       }
     },
-    [user, toast]
+    [toast]
   );
 
   const clearCart = useCallback(async () => {
-    if (!user) return;
     try {
       const data = await apiFetch('/api/cart', { method: 'DELETE' });
       setCart(data);
     } catch (err) {
       toast(err.message || 'Could not clear cart.', 'error');
     }
-  }, [user, toast]);
+  }, [toast]);
 
   const applyCoupon = useCallback(
     async (code) => {
@@ -213,11 +150,6 @@ export function AppProvider({ children }) {
 
   const toggleFavorite = useCallback(
     async (restaurantId) => {
-      if (!user) {
-        openAuth('login');
-        toast('Sign in to save favorite restaurants.');
-        return;
-      }
       try {
         const data = await apiFetch(`/api/favorites/${restaurantId}`, { method: 'POST' });
         setFavoriteIds(data.favoriteIds || []);
@@ -226,24 +158,17 @@ export function AppProvider({ children }) {
         toast(err.message || 'Could not update favorites.', 'error');
       }
     },
-    [user, openAuth, toast]
+    [toast]
   );
 
   const value = useMemo(
     () => ({
-      user,
-      authReady,
       cart,
       setCart,
       favoriteIds,
       cities,
       selectedCity,
       setSelectedCity,
-      authModal,
-      openAuth,
-      closeAuth,
-      loginSuccess,
-      logout,
       locationOpen,
       setLocationOpen,
       replacePrompt,
@@ -259,18 +184,11 @@ export function AppProvider({ children }) {
       toast,
     }),
     [
-      user,
-      authReady,
       cart,
       favoriteIds,
       cities,
       selectedCity,
       setSelectedCity,
-      authModal,
-      openAuth,
-      closeAuth,
-      loginSuccess,
-      logout,
       locationOpen,
       replacePrompt,
       confirmReplaceCart,

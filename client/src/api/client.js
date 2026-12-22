@@ -1,4 +1,5 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const GUEST_KEY = 'swiggy_guest_id';
 
 export class ApiError extends Error {
   constructor(message, status, data) {
@@ -8,24 +9,21 @@ export class ApiError extends Error {
   }
 }
 
-export function getStoredToken() {
-  return localStorage.getItem('akk_token') || '';
-}
-
-export function setStoredToken(token) {
-  if (token) localStorage.setItem('akk_token', token);
-  else localStorage.removeItem('akk_token');
+export function getGuestId() {
+  let id = localStorage.getItem(GUEST_KEY);
+  if (!id) {
+    id = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(GUEST_KEY, id);
+  }
+  return id;
 }
 
 export async function apiFetch(path, options = {}) {
-  const token = getStoredToken();
   const headers = {
     'Content-Type': 'application/json',
+    'X-Guest-Id': getGuestId(),
     ...(options.headers || {}),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,

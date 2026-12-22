@@ -6,32 +6,17 @@ import { useApp } from '../context/AppContext';
 import RestaurantCard from '../components/RestaurantCard';
 
 export default function FavoritesPage() {
-  const { user, openAuth, favoriteIds } = useApp();
+  const { favoriteIds } = useApp();
   const [restaurants, setRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
     setLoading(true);
     apiFetch('/api/favorites')
       .then((d) => setRestaurants(d.restaurants || []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [user, favoriteIds]);
-
-  if (!user) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 90 }}>
-        <div className="empty-state-icon">
-          <Heart size={30} />
-        </div>
-        <h2>Sign in to view favorites</h2>
-        <button type="button" className="btn btn-primary" onClick={() => openAuth('login')}>
-          Sign In
-        </button>
-      </div>
-    );
-  }
+  }, [favoriteIds]);
 
   return (
     <div className="container section" style={{ paddingBottom: 60 }}>

@@ -2,10 +2,8 @@ const express = require('express');
 const crypto = require('crypto');
 const { z } = require('zod');
 const store = require('../db/store');
-const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
-router.use(requireAuth);
 
 const addressSchema = z.object({
   label: z.enum(['Home', 'Work', 'Other']).default('Home'),
@@ -17,7 +15,7 @@ const addressSchema = z.object({
 });
 
 router.get('/', (req, res) => {
-  const addresses = store.getData().addresses.filter((a) => a.userId === req.user.id);
+  const addresses = store.ensureGuestAddresses(req.guestId);
   res.json({ addresses });
 });
 
@@ -27,7 +25,7 @@ router.post('/', (req, res, next) => {
     const data = store.getData();
     const address = {
       id: `addr-${crypto.randomUUID()}`,
-      userId: req.user.id,
+      guestId: req.guestId,
       ...parsed,
       createdAt: new Date().toISOString(),
     };
@@ -44,7 +42,7 @@ router.put('/:id', (req, res, next) => {
     const parsed = addressSchema.parse(req.body);
     const data = store.getData();
     const address = data.addresses.find(
-      (a) => a.id === req.params.id && a.userId === req.user.id
+      (a) => a.id === req.params.id && a.guestId === req.guestId
     );
     if (!address) {
       return res.status(404).json({ error: 'Address not found.' });
@@ -60,7 +58,7 @@ router.put('/:id', (req, res, next) => {
 router.delete('/:id', (req, res) => {
   const data = store.getData();
   const idx = data.addresses.findIndex(
-    (a) => a.id === req.params.id && a.userId === req.user.id
+    (a) => a.id === req.params.id && a.guestId === req.guestId
   );
   if (idx === -1) {
     return res.status(404).json({ error: 'Address not found.' });

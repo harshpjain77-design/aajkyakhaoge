@@ -1,11 +1,9 @@
 const express = require('express');
 const { z } = require('zod');
 const store = require('../db/store');
-const { requireAuth } = require('../middleware/auth');
 const { calculateBill } = require('../utils/billing');
 
 const router = express.Router();
-router.use(requireAuth);
 
 const addItemSchema = z.object({
   restaurantId: z.string().min(1),
@@ -22,17 +20,17 @@ const couponSchema = z.object({
   code: z.string().trim().min(1, 'Please enter a coupon code.').max(30),
 });
 
-function getUserCart(userId) {
+function getGuestCart(guestId) {
   const data = store.getData();
-  if (!data.carts[userId]) {
-    data.carts[userId] = { restaurantId: null, items: [], couponCode: null };
+  if (!data.carts[guestId]) {
+    data.carts[guestId] = { restaurantId: null, items: [], couponCode: null };
   }
-  return data.carts[userId];
+  return data.carts[guestId];
 }
 
-function serializeCart(userId) {
+function serializeCart(guestId) {
   const data = store.getData();
-  const cart = getUserCart(userId);
+  const cart = getGuestCart(guestId);
   const restaurant = cart.restaurantId
     ? data.restaurants.find((r) => r.id === cart.restaurantId)
     : null;
@@ -40,7 +38,6 @@ function serializeCart(userId) {
   const bill = calculateBill(cart.items, data.coupons, cart.couponCode);
 
   if (cart.couponCode && !bill.appliedCoupon && cart.items.length > 0) {
-    // Keep couponCode cleared if cart no longer qualifies so UI stays accurate
     cart.couponCode = null;
     store.persist();
   }
@@ -63,7 +60,7 @@ function serializeCart(userId) {
 }
 
 router.get('/', (req, res) => {
-  res.json(serializeCart(req.user.id));
+  res.json(serializeCart(req.guestId));
 });
 
 router.post('/items', (req, res, next) => {
@@ -80,7 +77,7 @@ router.post('/items', (req, res, next) => {
       return res.status(404).json({ error: 'Dish not found in this restaurant menu.' });
     }
 
-    const cart = getUserCart(req.user.id);
+    const cart = getGuestCart(req.guestId);
 
     if (cart.restaurantId && cart.restaurantId !== restaurant.id && cart.items.length > 0) {
       if (!parsed.replaceCart) {
@@ -112,7 +109,7 @@ router.post('/items', (req, res, next) => {
     }
 
     store.persist();
-    return res.status(200).json(serializeCart(req.user.id));
+    return res.status(200).json(serializeCart(req.guestId));
   } catch (err) {
     return next(err);
   }
@@ -121,7 +118,7 @@ router.post('/items', (req, res, next) => {
 router.patch('/items/:itemId', (req, res, next) => {
   try {
     const parsed = updateQtySchema.parse(req.body);
-    const cart = getUserCart(req.user.id);
+    const cart = getGuestCart(req.guestId);
     const idx = cart.items.findIndex((i) => i.itemId === req.params.itemId);
 
     if (idx === -1) {
@@ -140,35 +137,35 @@ router.patch('/items/:itemId', (req, res, next) => {
     }
 
     store.persist();
-    return res.json(serializeCart(req.user.id));
+    return res.json(serializeCart(req.guestId));
   } catch (err) {
     return next(err);
   }
 });
 
 router.delete('/items/:itemId', (req, res) => {
-  const cart = getUserCart(req.user.id);
+  const cart = getGuestCart(req.guestId);
   cart.items = cart.items.filter((i) => i.itemId !== req.params.itemId);
   if (cart.items.length === 0) {
     cart.restaurantId = null;
     cart.couponCode = null;
   }
   store.persist();
-  res.json(serializeCart(req.user.id));
+  res.json(serializeCart(req.guestId));
 });
 
 router.delete('/', (req, res) => {
   const data = store.getData();
-  data.carts[req.user.id] = { restaurantId: null, items: [], couponCode: null };
+  data.carts[req.guestId] = { restaurantId: null, items: [], couponCode: null };
   store.persist();
-  res.json(serializeCart(req.user.id));
+  res.json(serializeCart(req.guestId));
 });
 
 router.post('/coupon', (req, res, next) => {
   try {
     const parsed = couponSchema.parse(req.body);
     const data = store.getData();
-    const cart = getUserCart(req.user.id);
+    const cart = getGuestCart(req.guestId);
 
     if (cart.items.length === 0) {
       return res.status(400).json({ error: 'Add items to your cart before applying a coupon.' });
@@ -182,17 +179,17 @@ router.post('/coupon', (req, res, next) => {
 
     cart.couponCode = code;
     store.persist();
-    return res.json(serializeCart(req.user.id));
+    return res.json(serializeCart(req.guestId));
   } catch (err) {
     return next(err);
   }
 });
 
 router.delete('/coupon', (req, res) => {
-  const cart = getUserCart(req.user.id);
+  const cart = getGuestCart(req.guestId);
   cart.couponCode = null;
   store.persist();
-  res.json(serializeCart(req.user.id));
+  res.json(serializeCart(req.guestId));
 });
 
 module.exports = router;

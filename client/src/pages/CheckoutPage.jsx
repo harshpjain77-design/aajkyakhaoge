@@ -28,10 +28,8 @@ const PAYMENT_OPTIONS = [
 
 export default function CheckoutPage() {
   const {
-    user,
     cart,
     setCart,
-    openAuth,
     updateCartQuantity,
     clearCart,
     applyCoupon,
@@ -68,7 +66,6 @@ export default function CheckoutPage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
     apiFetch('/api/addresses')
       .then((d) => {
         const list = d.addresses || [];
@@ -76,22 +73,7 @@ export default function CheckoutPage() {
         if (list.length > 0) setSelectedAddressId((prev) => prev || list[0].id);
       })
       .catch(() => {});
-  }, [user]);
-
-  if (!user) {
-    return (
-      <div className="empty-state" style={{ paddingTop: 90 }}>
-        <div className="empty-state-icon">
-          <ShoppingBag size={30} />
-        </div>
-        <h2>Sign in to view your cart</h2>
-        <p>Your cart, saved addresses, and order history are tied securely to your account.</p>
-        <button type="button" className="btn btn-primary" onClick={() => openAuth('login')}>
-          Sign In / Create Account
-        </button>
-      </div>
-    );
-  }
+  }, []);
 
   if (!cart.items || cart.items.length === 0) {
     return (
@@ -191,13 +173,14 @@ export default function CheckoutPage() {
     <div className="checkout-page">
       <div className="container checkout-grid">
         <div>
-          {/* Account */}
+          {/* Guest Checkout Banner */}
           <div className="panel">
             <h2 className="panel-title">
-              <UserCheck size={20} color="#1ba672" /> Logged in
+              <UserCheck size={20} color="#1ba672" /> Instant Checkout
             </h2>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 15 }}>
-              {user.name} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>| {user.mobile} · {user.email}</span>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
+              No sign-in required. Choose your delivery address and payment method to place your
+              order right away.
             </p>
           </div>
 

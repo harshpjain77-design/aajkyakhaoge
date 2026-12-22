@@ -2,12 +2,10 @@ const express = require('express');
 const crypto = require('crypto');
 const { z } = require('zod');
 const store = require('../db/store');
-const { requireAuth } = require('../middleware/auth');
 const { calculateBill } = require('../utils/billing');
 const { computeLiveOrder } = require('../utils/orderStatus');
 
 const router = express.Router();
-router.use(requireAuth);
 
 const placeOrderSchema = z.object({
   addressId: z.string().min(1, 'Please select a delivery address.'),
@@ -25,7 +23,7 @@ const DELIVERY_PARTNERS = [
 router.get('/', (req, res) => {
   const orders = store
     .getData()
-    .orders.filter((o) => o.userId === req.user.id)
+    .orders.filter((o) => o.guestId === req.guestId)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .map(computeLiveOrder);
   res.json({ orders });
@@ -34,7 +32,7 @@ router.get('/', (req, res) => {
 router.get('/:id', (req, res) => {
   const order = store
     .getData()
-    .orders.find((o) => o.id === req.params.id && o.userId === req.user.id);
+    .orders.find((o) => o.id === req.params.id && o.guestId === req.guestId);
   if (!order) {
     return res.status(404).json({ error: 'Order not found.' });
   }
@@ -46,13 +44,13 @@ router.post('/', (req, res, next) => {
     const parsed = placeOrderSchema.parse(req.body);
     const data = store.getData();
 
-    const cart = data.carts[req.user.id];
+    const cart = data.carts[req.guestId];
     if (!cart || !cart.items || cart.items.length === 0) {
       return res.status(400).json({ error: 'Your cart is empty.' });
     }
 
     const address = data.addresses.find(
-      (a) => a.id === parsed.addressId && a.userId === req.user.id
+      (a) => a.id === parsed.addressId && a.guestId === req.guestId
     );
     if (!address) {
       return res.status(404).json({ error: 'Selected delivery address was not found.' });
@@ -65,11 +63,11 @@ router.post('/', (req, res, next) => {
 
     const bill = calculateBill(cart.items, data.coupons, cart.couponCode);
     const partner = DELIVERY_PARTNERS[Math.floor(Math.random() * DELIVERY_PARTNERS.length)];
-    const orderNumber = `AKK-${crypto.randomInt(100000, 999999)}`;
+    const orderNumber = `SWG-${crypto.randomInt(100000, 999999)}`;
 
     const order = {
       id: orderNumber,
-      userId: req.user.id,
+      guestId: req.guestId,
       status: 'PLACED',
       restaurant: {
         id: restaurant.id,
@@ -98,7 +96,7 @@ router.post('/', (req, res, next) => {
     };
 
     data.orders.unshift(order);
-    data.carts[req.user.id] = { restaurantId: null, items: [], couponCode: null };
+    data.carts[req.guestId] = { restaurantId: null, items: [], couponCode: null };
     store.persist();
 
     return res.status(201).json({ order: computeLiveOrder(order) });
@@ -110,7 +108,7 @@ router.post('/', (req, res, next) => {
 router.post('/:id/cancel', (req, res) => {
   const data = store.getData();
   const order = data.orders.find(
-    (o) => o.id === req.params.id && o.userId === req.user.id
+    (o) => o.id === req.params.id && o.guestId === req.guestId
   );
   if (!order) {
     return res.status(404).json({ error: 'Order not found.' });
@@ -130,7 +128,7 @@ router.post('/:id/cancel', (req, res) => {
 router.post('/:id/reorder', (req, res) => {
   const data = store.getData();
   const order = data.orders.find(
-    (o) => o.id === req.params.id && o.userId === req.user.id
+    (o) => o.id === req.params.id && o.guestId === req.guestId
   );
   if (!order) {
     return res.status(404).json({ error: 'Order not found.' });
@@ -159,7 +157,7 @@ router.post('/:id/reorder', (req, res) => {
     return res.status(400).json({ error: 'None of the items from this order are currently available.' });
   }
 
-  data.carts[req.user.id] = {
+  data.carts[req.guestId] = {
     restaurantId: restaurant.id,
     items: freshItems,
     couponCode: null,

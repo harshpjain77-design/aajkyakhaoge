@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Radio, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import RestaurantCard from '../components/RestaurantCard';
@@ -78,33 +77,6 @@ export default function HomePage() {
 
   return (
     <div className="container">
-      {/* Live Swiggy MCP banner */}
-      <div
-        style={{
-          marginTop: 22,
-          padding: '14px 18px',
-          borderRadius: 14,
-          border: '1px solid #a7f3d0',
-          background: 'linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 100%)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Radio size={18} color="#1ba672" />
-          <div style={{ fontSize: 13 }}>
-            <strong>Want real Swiggy restaurants &amp; live menus?</strong> Connect your Swiggy
-            account via the official <code>mcp.swiggy.com/food</code> OAuth MCP integration.
-          </div>
-        </div>
-        <Link to="/live" className="btn btn-dark" style={{ padding: '7px 14px', fontSize: 12 }}>
-          Open Swiggy Live →
-        </Link>
-      </div>
-
       {/* Cuisine carousel */}
       <section className="section" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="section-header">
