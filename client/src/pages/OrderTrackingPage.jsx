@@ -108,7 +108,7 @@ export default function OrderTrackingPage() {
         </div>
       </div>
 
-      <div className="split-grid-wide">
+      <div className="checkout-grid" style={{ gridTemplateColumns: '1.15fr 0.85fr' }}>
         <div className="panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="panel-title" style={{ margin: 0 }}>
@@ -148,7 +148,7 @@ export default function OrderTrackingPage() {
             </div>
           )}
 
-          {order.currentStatus !== 'CANCELLED' && (
+          {order.currentStatus !== 'CANCELLED' && order.deliveryPartner && (
             <div
               style={{
                 borderTop: '1px solid var(--border)',
@@ -226,8 +226,20 @@ export default function OrderTrackingPage() {
                 <span>₹{order.bill.itemTotal}</span>
               </div>
               <div className="bill-row">
-                <span>Delivery + Platform + GST</span>
-                <span>₹{order.bill.deliveryFee + order.bill.platformFee + order.bill.gst}</span>
+                <span>
+                  {order.fulfillmentMethod === 'PICKUP'
+                    ? 'Self-Pickup + Platform + GST'
+                    : 'Delivery + Charges + Platform + GST'}
+                </span>
+                <span>
+                  ₹
+                  {(order.bill.deliveryFee || 0) +
+                    (order.bill.distanceFee || 0) +
+                    (order.bill.timeFee || 0) +
+                    (order.bill.demandFee || 0) +
+                    (order.bill.platformFee || 0) +
+                    (order.bill.gst || 0)}
+                </span>
               </div>
               {order.bill.discount > 0 && (
                 <div className="bill-row discount">

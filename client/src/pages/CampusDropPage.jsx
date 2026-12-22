@@ -22,6 +22,9 @@ import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
 import LiveSwiggyBrowser from '../components/LiveSwiggyBrowser';
+import AllInFilterBar from '../components/AllInFilterBar';
+import PriceChangeBanner from '../components/PriceChangeBanner';
+import OverBudgetPanel from '../components/OverBudgetPanel';
 
 const BUDDY_PROMPTS = [
   'Veg, under ₹150',
@@ -72,8 +75,29 @@ export default function CampusDropPage() {
   const [buddyResult, setBuddyResult] = useState(null);
   const [buddyLoading, setBuddyLoading] = useState(false);
 
-  // Menu filters
+  // Menu filters & All-In Checkout Filter state (Sections 6.1–6.5)
   const [vegOnly, setVegOnly] = useState(false);
+  const [campusFulfillment, setCampusFulfillment] = useState(
+    () => localStorage.getItem('campus_fulfillment') || 'DROP'
+  );
+  const [campusMaxTotal, setCampusMaxTotal] = useState(() => {
+    const raw = localStorage.getItem('campus_max_all_in');
+    const n = raw ? Number(raw) : null;
+    return n && !Number.isNaN(n) && n > 0 ? Math.round(n) : null;
+  });
+  const [campusTimeTier, setCampusTimeTier] = useState(
+    () => localStorage.getItem('campus_time_tier') || 'auto'
+  );
+  const [campusDemandTier, setCampusDemandTier] = useState(
+    () => localStorage.getItem('campus_demand_tier') || 'auto'
+  );
+  const [priceChange, setPriceChange] = useState(null);
+  const [priceConfirmed, setPriceConfirmed] = useState(false);
+
+  const persistCampusPref = (key, val) => {
+    if (val === null || val === undefined || val === '') localStorage.removeItem(key);
+    else localStorage.setItem(key, String(val));
+  };
 
   // Phase 2 data
   const [picks, setPicks] = useState([]);
@@ -85,17 +109,26 @@ export default function CampusDropPage() {
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [placing, setPlacing] = useState(false);
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (overrides = {}) => {
+    const params = new URLSearchParams({
+      slotId: overrides.slotId || selectedSlotId,
+      fulfillment: overrides.fulfillment || campusFulfillment,
+      hostelId: overrides.hostelId || selectedHostelId,
+      timeTier: overrides.timeTier || campusTimeTier,
+      demandTier: overrides.demandTier || campusDemandTier,
+    });
+    const effMax = overrides.maxTotal !== undefined ? overrides.maxTotal : campusMaxTotal;
+    if (effMax) params.set('maxTotal', String(effMax));
+
     try {
-      const data = await apiFetch('/api/campus/overview');
+      const data = await apiFetch(`/api/campus/overview?${params.toString()}`);
       setOverview(data);
-      if (data.student?.hostelId) setSelectedHostelId(data.student.hostelId);
     } catch (err) {
       toast(err.message || 'Could not load Campus Drop.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, selectedSlotId, campusFulfillment, selectedHostelId, campusTimeTier, campusDemandTier, campusMaxTotal]);
 
   const loadPhase2 = useCallback(async () => {
     const [p, v, s] = await Promise.all([
@@ -136,17 +169,25 @@ export default function CampusDropPage() {
     [specialsData, bundledSpecialId]
   );
 
-  const runBudgetBuddy = async (customQuery) => {
+  const runBudgetBuddy = async (customQuery, overrides = {}) => {
     const q = customQuery !== undefined ? customQuery : buddyQuery;
+    const effBudget =
+      overrides.budget !== undefined
+        ? overrides.budget
+        : Number(buddyBudget) || campusMaxTotal || undefined;
     setBuddyLoading(true);
     try {
       const data = await apiFetch('/api/campus/budget-buddy', {
         method: 'POST',
         body: {
           query: q,
-          slotId: selectedSlotId,
+          slotId: overrides.slotId || selectedSlotId,
           diet: buddyDiet,
-          budget: Number(buddyBudget) || undefined,
+          budget: effBudget,
+          fulfillmentMethod: overrides.fulfillment || campusFulfillment,
+          hostelId: overrides.hostelId || selectedHostelId,
+          timeTier: overrides.timeTier || campusTimeTier,
+          demandTier: overrides.demandTier || campusDemandTier,
         },
       });
       setBuddyResult(data);
@@ -157,9 +198,72 @@ export default function CampusDropPage() {
     }
   };
 
+  const syncSlotCartContext = async (patch) => {
+    try {
+      const updated = await apiFetch('/api/campus/cart/context', {
+        method: 'PATCH',
+        body: {
+          slotId: selectedSlotId,
+          ...patch,
+          maxAllIn: patch.maxAllIn !== undefined ? patch.maxAllIn : campusMaxTotal,
+        },
+      });
+      setOverview((prev) =>
+        prev ? { ...prev, carts: { ...prev.carts, [selectedSlotId]: updated } } : prev
+      );
+      if (updated.priceChange) {
+        setPriceChange(updated.priceChange);
+        setPriceConfirmed(false);
+      }
+    } catch (err) {
+      toast(err.message || 'Could not refresh drop pricing.', 'error');
+    }
+  };
+
+  const handleCampusFulfillmentChange = async (method) => {
+    setCampusFulfillment(method);
+    persistCampusPref('campus_fulfillment', method);
+    await syncSlotCartContext({ fulfillmentMethod: method });
+    await loadOverview({ fulfillment: method });
+    runBudgetBuddy(buddyQuery, { fulfillment: method });
+  };
+
+  const handleCampusMaxTotalChange = async (val) => {
+    setCampusMaxTotal(val);
+    persistCampusPref('campus_max_all_in', val);
+    if (val) setBuddyBudget(val);
+    await loadOverview({ maxTotal: val });
+    runBudgetBuddy(val ? `${buddyDiet === 'veg' ? 'Veg, ' : ''}under ₹${val}` : buddyQuery, {
+      budget: val || Number(buddyBudget) || 150,
+    });
+  };
+
+  const handleCampusTimeChange = async (tier) => {
+    setCampusTimeTier(tier);
+    persistCampusPref('campus_time_tier', tier);
+    await syncSlotCartContext({ timeTier: tier });
+    await loadOverview({ timeTier: tier });
+    runBudgetBuddy(buddyQuery, { timeTier: tier });
+  };
+
+  const handleCampusDemandChange = async (tier) => {
+    setCampusDemandTier(tier);
+    persistCampusPref('campus_demand_tier', tier);
+    await syncSlotCartContext({ demandTier: tier });
+    await loadOverview({ demandTier: tier });
+    runBudgetBuddy(buddyQuery, { demandTier: tier });
+  };
+
+  const handleSelectHostel = async (hostelId) => {
+    setSelectedHostelId(hostelId);
+    await syncSlotCartContext({ hostelId });
+    await loadOverview({ hostelId });
+    runBudgetBuddy(buddyQuery, { hostelId });
+  };
+
   useEffect(() => {
     if (!loading && overview) {
-      runBudgetBuddy('Veg, under ₹150');
+      runBudgetBuddy(buddyQuery);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedSlotId]);
@@ -195,7 +299,15 @@ export default function CampusDropPage() {
     try {
       const updated = await apiFetch('/api/campus/cart/items', {
         method: 'POST',
-        body: { slotId: selectedSlotId, hostelId: selectedHostelId, itemId, quantity: 1 },
+        body: {
+          slotId: selectedSlotId,
+          hostelId: selectedHostelId,
+          fulfillmentMethod: campusFulfillment,
+          timeTier: campusTimeTier,
+          demandTier: campusDemandTier,
+          itemId,
+          quantity: 1,
+        },
       });
       setOverview((prev) => ({
         ...prev,
@@ -233,6 +345,15 @@ export default function CampusDropPage() {
 
   const handlePlaceOrder = async () => {
     if (!activeCart.items.length) return;
+    const extraPrice = bundledSpecial ? bundledSpecial.specialPrice : 0;
+    const extraGst = bundledSpecial ? Math.round(bundledSpecial.specialPrice * 0.05) : 0;
+    const currentFinalToPay = activeCart.bill.toPay + extraPrice + extraGst;
+    const overLimit = campusMaxTotal !== null && currentFinalToPay > campusMaxTotal;
+    if ((priceChange?.increased || overLimit) && !priceConfirmed) {
+      toast('Please confirm the updated total before continuing.', 'error');
+      return;
+    }
+
     setPlacing(true);
     try {
       const data = await apiFetch('/api/campus/orders', {
@@ -240,16 +361,34 @@ export default function CampusDropPage() {
         body: {
           slotId: selectedSlotId,
           hostelId: selectedHostelId,
+          fulfillmentMethod: campusFulfillment,
+          timeTier: campusTimeTier,
+          demandTier: campusDemandTier,
+          expectedToPay: currentFinalToPay,
+          priceChangeConfirmed: priceConfirmed,
+          maxAllIn: campusMaxTotal,
           paymentMethod,
           includeClosingSpecialId: bundledSpecialId || undefined,
         },
       });
       setBundledSpecialId('');
+      setPriceChange(null);
+      setPriceConfirmed(false);
       await loadOverview();
-      toast(`Joined drop! Bag Code: ${data.order.bagCode}`, 'success');
+      toast(
+        `${campusFulfillment === 'PICKUP' ? 'Pickup confirmed' : 'Joined drop'}! Bag Code: ${data.order.bagCode}`,
+        'success'
+      );
       navigate(`/campus-drop/orders/${data.order.id}`);
     } catch (err) {
-      toast(err.message, 'error');
+      if (err.status === 409 && err.data?.code === 'PRICE_CHANGED') {
+        setPriceChange(err.data.priceChange);
+        setPriceConfirmed(false);
+        await loadOverview();
+        toast('Drop total changed! Please review and confirm.', 'error');
+      } else {
+        toast(err.message, 'error');
+      }
     } finally {
       setPlacing(false);
     }
@@ -323,9 +462,6 @@ export default function CampusDropPage() {
               <GraduationCap size={15} /> Verify Student
             </button>
           )}
-          <Link to="/campus-drop/orders" className="btn btn-outline btn-sm">
-            <Package size={15} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
-          </Link>
           <button
             type="button"
             className={`btn btn-sm ${activeTab === 'live' ? 'btn-veg' : 'btn-outline'}`}
@@ -334,9 +470,6 @@ export default function CampusDropPage() {
             <Radio size={15} color={activeTab === 'live' ? '#fff' : '#1ba672'} />
             {liveConnected ? 'Live Swiggy (On)' : 'Live Mode'}
           </button>
-          <Link to="/campus-drop/economics" className="btn btn-ghost btn-sm" title="PM Unit Economics & Ops">
-            <BarChart3 size={15} /> Economics
-          </Link>
         </div>
       </header>
 
@@ -348,7 +481,7 @@ export default function CampusDropPage() {
           <select
             id="hostel-gate-select"
             value={selectedHostelId}
-            onChange={(e) => setSelectedHostelId(e.target.value)}
+            onChange={(e) => handleSelectHostel(e.target.value)}
             className="cd-select"
           >
             {overview.hostels.map((h) => (
@@ -389,6 +522,25 @@ export default function CampusDropPage() {
           </span>
         </div>
       </section>
+
+      {/* Unified All-In Checkout Filter Bar (Sections 6.1, 6.2 & 6.5) */}
+      <AllInFilterBar
+        mode="campus"
+        maxTotal={campusMaxTotal}
+        onMaxTotalChange={handleCampusMaxTotalChange}
+        fulfillment={campusFulfillment}
+        onFulfillmentChange={handleCampusFulfillmentChange}
+        timeTier={campusTimeTier}
+        onTimeTierChange={handleCampusTimeChange}
+        demandTier={campusDemandTier}
+        onDemandTierChange={handleCampusDemandChange}
+        pricingMeta={overview.pricingMeta}
+        summaryText={
+          campusMaxTotal
+            ? `${overview.totalMatchingItems} of ${overview.totalMenuItems} meals ≤ ₹${campusMaxTotal}`
+            : `${overview.totalMenuItems} slot meals`
+        }
+      />
 
       {/* Clean Low-Noise Budget Buddy Bar */}
       <section className="cd-buddy">
@@ -599,6 +751,14 @@ export default function CampusDropPage() {
                   </div>
                 );
               })}
+              <OverBudgetPanel
+                maxTotal={campusMaxTotal}
+                activeFulfillment={campusFulfillment}
+                items={overview.overBudgetItems || []}
+                kind="dish"
+                onSwitchFulfillment={handleCampusFulfillmentChange}
+                defaultOpen={(overview.totalMatchingItems || 0) === 0}
+              />
             </>
           )}
 
@@ -809,9 +969,39 @@ export default function CampusDropPage() {
                     <span>₹{activeCart.bill.itemTotal + extraSpecialPrice}</span>
                   </div>
                   <div className="bill-row">
-                    <span>Student Drop Fee</span>
+                    <span>
+                      {campusFulfillment === 'PICKUP'
+                        ? 'Self-pickup Fee'
+                        : campusFulfillment === 'DELIVERY'
+                        ? 'Individual Delivery Fee'
+                        : 'Student Drop Fee'}
+                    </span>
                     <span>₹{activeCart.bill.studentFee}</span>
                   </div>
+                  {(activeCart.bill.platformFee || 0) > 0 && (
+                    <div className="bill-row">
+                      <span>Platform Fee</span>
+                      <span>₹{activeCart.bill.platformFee}</span>
+                    </div>
+                  )}
+                  {(activeCart.bill.distanceFee || 0) > 0 && (
+                    <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                      <span>Gate Distance Charge</span>
+                      <span>+₹{activeCart.bill.distanceFee}</span>
+                    </div>
+                  )}
+                  {(activeCart.bill.timeFee || 0) > 0 && (
+                    <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                      <span>{activeCart.bill.pricingFactors?.timeLabel || 'Peak'} Time Fee</span>
+                      <span>+₹{activeCart.bill.timeFee}</span>
+                    </div>
+                  )}
+                  {(activeCart.bill.demandFee || 0) > 0 && (
+                    <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                      <span>{activeCart.bill.pricingFactors?.demandLabel || 'Demand'} Surge</span>
+                      <span>+₹{activeCart.bill.demandFee}</span>
+                    </div>
+                  )}
                   <div className="bill-row">
                     <span>GST (5%)</span>
                     <span>₹{activeCart.bill.gst + extraSpecialGst}</span>
@@ -826,6 +1016,15 @@ export default function CampusDropPage() {
                   </div>
                 </div>
 
+                <PriceChangeBanner
+                  priceChange={priceChange}
+                  maxTotal={campusMaxTotal}
+                  currentToPay={finalToPay}
+                  confirmed={priceConfirmed}
+                  onConfirmChange={setPriceConfirmed}
+                  onDismiss={() => setPriceChange(null)}
+                />
+
                 <div className="field" style={{ marginTop: 14, marginBottom: 10 }}>
                   <label>Payment (Prepaid for fast gate pickup)</label>
                   <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
@@ -839,10 +1038,25 @@ export default function CampusDropPage() {
                   type="button"
                   className="btn btn-primary"
                   style={{ width: '100%', padding: '13px 16px' }}
-                  disabled={placing}
+                  disabled={
+                    placing ||
+                    ((Boolean(priceChange?.increased) || (campusMaxTotal !== null && finalToPay > campusMaxTotal)) &&
+                      !priceConfirmed)
+                  }
                   onClick={handlePlaceOrder}
                 >
-                  {placing ? 'Joining drop...' : `CONFIRM & JOIN DROP · ₹${finalToPay}`}
+                  {placing
+                    ? 'Submitting order...'
+                    : (Boolean(priceChange?.increased) || (campusMaxTotal !== null && finalToPay > campusMaxTotal)) &&
+                      !priceConfirmed
+                    ? 'CONFIRM UPDATED TOTAL TO PAY'
+                    : `${
+                        campusFulfillment === 'PICKUP'
+                          ? 'CONFIRM PICKUP'
+                          : campusFulfillment === 'DELIVERY'
+                          ? 'CONFIRM INDIVIDUAL DELIVERY'
+                          : 'CONFIRM & JOIN DROP'
+                      } · ₹${finalToPay}`}
                 </button>
               </>
             )}

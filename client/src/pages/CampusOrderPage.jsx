@@ -510,9 +510,39 @@ export default function CampusOrderPage() {
                 <span>₹{order.bill.itemTotal}</span>
               </div>
               <div className="bill-row">
-                <span>Fixed Student Drop Fee</span>
+                <span>
+                  {order.fulfillmentMethod === 'PICKUP'
+                    ? 'Self-pickup Fee'
+                    : order.fulfillmentMethod === 'DELIVERY'
+                    ? 'Individual Delivery Fee'
+                    : 'Base Student Drop Fee'}
+                </span>
                 <span>₹{order.bill.studentFee}</span>
               </div>
+              {(order.bill.platformFee || 0) > 0 && (
+                <div className="bill-row">
+                  <span>Platform Fee</span>
+                  <span>₹{order.bill.platformFee}</span>
+                </div>
+              )}
+              {(order.bill.distanceFee || 0) > 0 && (
+                <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                  <span>Gate Distance Charge</span>
+                  <span>+₹{order.bill.distanceFee}</span>
+                </div>
+              )}
+              {(order.bill.timeFee || 0) > 0 && (
+                <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                  <span>{order.bill.pricingFactors?.timeLabel || 'Peak'} Time Fee</span>
+                  <span>+₹{order.bill.timeFee}</span>
+                </div>
+              )}
+              {(order.bill.demandFee || 0) > 0 && (
+                <div className="bill-row" style={{ color: '#c2410c', fontWeight: 600 }}>
+                  <span>{order.bill.pricingFactors?.demandLabel || 'Demand'} Surge</span>
+                  <span>+₹{order.bill.demandFee}</span>
+                </div>
+              )}
               <div className="bill-row">
                 <span>GST (5%)</span>
                 <span>₹{order.bill.gst}</span>

@@ -58,6 +58,7 @@ function recommendBudgetMeals({
   budgetOverride,
   stockOverrides = {},
   itemRatings = {},
+  pricingContext = null,
 }) {
   const parsed = parseBudgetQuery(query);
   const diet = dietOverride && dietOverride !== 'auto' ? dietOverride : parsed.diet;
@@ -68,7 +69,8 @@ function recommendBudgetMeals({
 
   const studentFee = slot?.studentFee ?? 7;
   const gstRate = slot?.gstRate ?? 0.05;
-  const slotIsOpen = Boolean(slot?.isOpen);
+  const isPickup = pricingContext?.fulfillmentMethod === 'PICKUP';
+  const slotIsOpen = isPickup ? true : Boolean(slot?.isOpen);
 
   if (!slotIsOpen) {
     return {
@@ -76,11 +78,11 @@ function recommendBudgetMeals({
       slotOpen: false,
       totalMatches: 0,
       suggestions: [],
-      message: 'This drop slot is locked. Switch to an open slot or enable Demo Open Mode.',
+      message: 'This drop slot is locked. Switch to an open slot, pick Self-Pickup, or enable Demo Open Mode.',
     };
   }
 
-  // Step 1: Hard filters ONLY — real prices, real stock, real diet
+  // Step 1: Hard filters ONLY — real prices, real stock, real diet, live fulfilment + surcharges
   const hardFiltered = [];
   for (const item of items) {
     const remainingStock =
@@ -90,7 +92,9 @@ function recommendBudgetMeals({
     if (diet === 'veg' && !item.veg) continue;
     if (diet === 'non-veg' && item.veg) continue;
 
-    const priceBreakdown = computeAllInItemPrice(item.price, studentFee, gstRate);
+    const priceBreakdown = pricingContext
+      ? computeAllInItemPrice(item.price, pricingContext, gstRate)
+      : computeAllInItemPrice(item.price, studentFee, gstRate);
     if (priceBreakdown.allInTotal > maxBudget) continue;
 
     hardFiltered.push({ item, remainingStock, priceBreakdown });
@@ -172,15 +176,24 @@ function recommendBudgetMeals({
   // Step 3: Return strictly top 3 options (never invent unavailable dishes!)
   const top3 = scored.slice(0, 3);
 
+  const fulfillmentText = isPickup
+    ? 'Self-pickup (₹0 drop fee + GST)'
+    : pricingContext?.fulfillmentMethod === 'DELIVERY'
+    ? `Individual delivery (₹${(pricingContext.baseDropFee || 39) + (pricingContext.distanceFee || 0) + (pricingContext.timeFee || 0) + (pricingContext.demandFee || 0) + (pricingContext.platformFee || 6)} charges + GST)`
+    : pricingContext
+    ? `${pricingContext.hostelName || 'Scheduled campus / PG drop'} (₹${(pricingContext.baseDropFee || 0) + (pricingContext.distanceFee || 0) + (pricingContext.timeFee || 0) + (pricingContext.demandFee || 0)} charges + GST)`
+    : `₹${studentFee} drop fee + GST`;
+
   return {
     parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
     slotOpen: true,
     totalMatches: scored.length,
+    pricingFactors: pricingContext || null,
     suggestions: top3,
     message:
       top3.length > 0
-        ? `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (including ₹${studentFee} drop fee + GST). Tap ADD to confirm — nothing is added automatically.`
-        : `No ${diet === 'any' ? '' : diet + ' '}meals currently fit within ₹${maxBudget} all-in. Try increasing your budget by ₹20–₹40.`,
+        ? `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (${fulfillmentText}). Tap ADD to confirm — nothing is added automatically.`
+        : `No ${diet === 'any' ? '' : diet + ' '}meals currently fit within ₹${maxBudget} all-in for ${fulfillmentText}. Try Self-pickup or Scheduled Campus / PG Drop.`,
   };
 }
 

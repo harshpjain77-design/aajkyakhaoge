@@ -4,11 +4,23 @@ const { z } = require('zod');
 const store = require('../db/store');
 const { calculateBill } = require('../utils/billing');
 const { computeLiveOrder } = require('../utils/orderStatus');
+const {
+  buildRegularPricingContext,
+  normalizeFulfillment,
+  diffTotals,
+  parseMaxTotal,
+} = require('../utils/pricingContext');
 
 const router = express.Router();
 
 const placeOrderSchema = z.object({
-  addressId: z.string().min(1, 'Please select a delivery address.'),
+  addressId: z.string().optional().nullable(),
+  fulfillmentMethod: z.enum(['DELIVERY', 'PICKUP', 'DROP']).optional(),
+  timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional(),
+  demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional(),
+  expectedToPay: z.number().optional(),
+  priceChangeConfirmed: z.boolean().optional().default(false),
+  maxAllIn: z.number().positive().nullable().optional(),
   paymentMethod: z.enum(['UPI', 'CARD', 'WALLET', 'COD']),
   instructions: z.string().trim().max(240).optional().default(''),
 });
@@ -49,11 +61,27 @@ router.post('/', (req, res, next) => {
       return res.status(400).json({ error: 'Your cart is empty.' });
     }
 
-    const address = data.addresses.find(
-      (a) => a.id === parsed.addressId && a.guestId === req.guestId
+    const fulfillmentMethod = normalizeFulfillment(
+      parsed.fulfillmentMethod || cart.fulfillmentMethod,
+      'regular'
     );
-    if (!address) {
-      return res.status(404).json({ error: 'Selected delivery address was not found.' });
+
+    const addressIdToUse = parsed.addressId || cart.addressId;
+    let address = null;
+    if (fulfillmentMethod === 'DELIVERY') {
+      if (!addressIdToUse) {
+        return res.status(400).json({ error: 'Please select a delivery address.' });
+      }
+      address = data.addresses.find(
+        (a) => a.id === addressIdToUse && a.guestId === req.guestId
+      );
+      if (!address) {
+        return res.status(404).json({ error: 'Selected delivery address was not found.' });
+      }
+    } else if (addressIdToUse) {
+      address = data.addresses.find(
+        (a) => a.id === addressIdToUse && a.guestId === req.guestId
+      ) || null;
     }
 
     const restaurant = data.restaurants.find((r) => r.id === cart.restaurantId);
@@ -61,14 +89,46 @@ router.post('/', (req, res, next) => {
       return res.status(404).json({ error: 'Restaurant is no longer available.' });
     }
 
-    const bill = calculateBill(cart.items, data.coupons, cart.couponCode);
-    const partner = DELIVERY_PARTNERS[Math.floor(Math.random() * DELIVERY_PARTNERS.length)];
+    const pricingContext = buildRegularPricingContext({
+      fulfillmentMethod,
+      address,
+      restaurant,
+      timeTier: parsed.timeTier || cart.timeTier || 'auto',
+      demandTier: parsed.demandTier || cart.demandTier || 'auto',
+    });
+
+    const bill = calculateBill(cart.items, data.coupons, cart.couponCode, pricingContext);
+
+    // Protect customer against stale checkout totals before payment
+    if (
+      parsed.expectedToPay !== undefined &&
+      Math.round(parsed.expectedToPay) !== Math.round(bill.toPay) &&
+      !parsed.priceChangeConfirmed
+    ) {
+      const priceChange = diffTotals(
+        parsed.expectedToPay,
+        bill,
+        parseMaxTotal(parsed.maxAllIn)
+      );
+      return res.status(409).json({
+        code: 'PRICE_CHANGED',
+        error: `Your checkout total changed from ₹${Math.round(parsed.expectedToPay)} to ₹${bill.toPay}. Please review and confirm before paying.`,
+        priceChange,
+        bill,
+      });
+    }
+
+    const partner =
+      fulfillmentMethod === 'PICKUP'
+        ? null
+        : DELIVERY_PARTNERS[Math.floor(Math.random() * DELIVERY_PARTNERS.length)];
     const orderNumber = `SWG-${crypto.randomInt(100000, 999999)}`;
 
     const order = {
       id: orderNumber,
       guestId: req.guestId,
       status: 'PLACED',
+      fulfillmentMethod,
       restaurant: {
         id: restaurant.id,
         slug: restaurant.slug,
@@ -79,24 +139,50 @@ router.post('/', (req, res, next) => {
       },
       items: cart.items.map((item) => ({ ...item })),
       bill,
-      address: {
-        label: address.label,
-        flatNo: address.flatNo,
-        street: address.street,
-        landmark: address.landmark,
-        city: address.city,
-        pincode: address.pincode,
-      },
+      address: address
+        ? {
+            label: address.label,
+            flatNo: address.flatNo,
+            street: address.street,
+            landmark: address.landmark,
+            city: address.city,
+            pincode: address.pincode,
+          }
+        : fulfillmentMethod === 'DROP'
+        ? {
+            label: 'Scheduled Campus / PG Drop',
+            flatNo: 'Common Drop Gate',
+            street: restaurant.area,
+            landmark: 'Published batch window',
+            city: restaurant.city,
+            pincode: '',
+          }
+        : {
+            label: 'Self-Pickup',
+            flatNo: restaurant.name,
+            street: restaurant.area,
+            landmark: 'Counter pickup',
+            city: restaurant.city,
+            pincode: '',
+          },
       paymentMethod: parsed.paymentMethod,
       paymentStatus: parsed.paymentMethod === 'COD' ? 'PENDING_ON_DELIVERY' : 'DEMO_PAID',
       instructions: parsed.instructions,
-      estimatedMinutes: restaurant.deliveryTime + 5,
+      estimatedMinutes: fulfillmentMethod === 'PICKUP' ? Math.max(12, restaurant.deliveryTime - 10) : restaurant.deliveryTime + 5,
       deliveryPartner: partner,
       createdAt: new Date().toISOString(),
     };
 
     data.orders.unshift(order);
-    data.carts[req.guestId] = { restaurantId: null, items: [], couponCode: null };
+    data.carts[req.guestId] = {
+      restaurantId: null,
+      items: [],
+      couponCode: null,
+      fulfillmentMethod,
+      addressId: address ? address.id : null,
+      timeTier: parsed.timeTier || cart.timeTier || 'auto',
+      demandTier: parsed.demandTier || cart.demandTier || 'auto',
+    };
     store.persist();
 
     return res.status(201).json({ order: computeLiveOrder(order) });
@@ -157,14 +243,25 @@ router.post('/:id/reorder', (req, res) => {
     return res.status(400).json({ error: 'None of the items from this order are currently available.' });
   }
 
+  const fulfillmentMethod = order.fulfillmentMethod || 'DELIVERY';
   data.carts[req.guestId] = {
     restaurantId: restaurant.id,
     items: freshItems,
     couponCode: null,
+    fulfillmentMethod,
+    addressId: null,
+    timeTier: 'auto',
+    demandTier: 'auto',
   };
   store.persist();
 
-  const bill = calculateBill(freshItems, data.coupons, null);
+  const pricingContext = buildRegularPricingContext({
+    fulfillmentMethod,
+    restaurant,
+    timeTier: 'auto',
+    demandTier: 'auto',
+  });
+  const bill = calculateBill(freshItems, data.coupons, null, pricingContext);
   return res.json({
     restaurant: {
       id: restaurant.id,

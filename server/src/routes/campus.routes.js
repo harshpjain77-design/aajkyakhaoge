@@ -10,6 +10,9 @@ const {
   CLOSING_SPECIALS,
   QUICK_RATING_TAGS,
   UNIT_ECONOMICS_ASSUMPTIONS,
+  MEAL_PLAN_DAYS,
+  MEAL_PLAN_POLICY,
+  MEAL_PLAN_CATALOG,
   getAllCampusItems,
 } = require('../data/campusSeed');
 const {
@@ -19,6 +22,13 @@ const {
 } = require('../utils/campusBilling');
 const { recommendBudgetMeals } = require('../utils/budgetBuddy');
 const { buildBatchPlan, HOSTEL_DROP_MITIGATIONS } = require('../utils/batchPlanner');
+const {
+  buildCampusPricingContext,
+  buildThreeWayAllowance,
+  normalizeFulfillment,
+  diffTotals,
+  parseMaxTotal,
+} = require('../utils/pricingContext');
 
 const router = express.Router();
 
@@ -68,22 +78,47 @@ function getSlotCart(guestId, slotId) {
   const campus = store.getData().campus;
   const key = getCartKey(guestId, slotId);
   if (!campus.slotCarts[key]) {
-    campus.slotCarts[key] = { slotId, hostelId: HOSTELS[0].id, items: [] };
+    campus.slotCarts[key] = {
+      slotId,
+      hostelId: HOSTELS[0].id,
+      fulfillmentMethod: 'DROP',
+      timeTier: 'auto',
+      demandTier: 'auto',
+      items: [],
+    };
   }
-  return campus.slotCarts[key];
+  const cart = campus.slotCarts[key];
+  if (!cart.fulfillmentMethod) cart.fulfillmentMethod = 'DROP';
+  if (!cart.timeTier) cart.timeTier = 'auto';
+  if (!cart.demandTier) cart.demandTier = 'auto';
+  return cart;
 }
 
-function serializeSlotCart(guestId, slotId) {
+function serializeSlotCart(guestId, slotId, overrides = {}) {
   const slot = getSlotById(slotId) || getSlotStatus(SLOTS[1]);
   const cart = getSlotCart(guestId, slot.id);
-  const hostel = HOSTELS.find((h) => h.id === cart.hostelId) || HOSTELS[0];
-  const bill = calculateSlotBill(cart.items, slot);
+  const effectiveHostelId = overrides.hostelId || cart.hostelId;
+  const hostel = HOSTELS.find((h) => h.id === effectiveHostelId) || HOSTELS[0];
+  const pricingContext = buildCampusPricingContext({
+    fulfillmentMethod: normalizeFulfillment(overrides.fulfillmentMethod || cart.fulfillmentMethod, 'campus'),
+    hostel,
+    slot,
+    timeTier: overrides.timeTier || cart.timeTier || 'auto',
+    demandTier: overrides.demandTier || cart.demandTier || 'auto',
+  });
+  const bill = calculateSlotBill(cart.items, slot, pricingContext);
   return {
     slotId: slot.id,
     slotLabel: slot.label,
     cutoffTime: slot.cutoffTime,
     dropTime: slot.dropTime,
     hostel,
+    context: {
+      fulfillmentMethod: pricingContext.fulfillmentMethod,
+      hostelId: hostel.id,
+      timeTier: cart.timeTier || 'auto',
+      demandTier: cart.demandTier || 'auto',
+    },
     items: cart.items,
     bill,
   };
@@ -123,12 +158,29 @@ function decorateOrder(order) {
   };
 }
 
-// 1. Overview (slots, hostels, menus, student verification status, live counts, cluster density)
+// 1. Overview (slots, hostels, menus, student verification status, live counts, cluster density, all-in pricing)
 router.get('/overview', (req, res) => {
   const campus = store.getData().campus;
   const student = campus.students[req.guestId] || { verified: false, hostelId: HOSTELS[0].id };
   const slots = SLOTS.map(getSlotStatus);
   const allItems = getAllCampusItems();
+  const activeSlotId = String(req.query.slotId || 'dinner-2030');
+  const activeSlot = slots.find((s) => s.id === activeSlotId) || slots[1];
+  const fulfillmentMethod = normalizeFulfillment(req.query.fulfillment, 'campus');
+  const hostelId = String(req.query.hostelId || student.hostelId || HOSTELS[0].id);
+  const hostel = HOSTELS.find((h) => h.id === hostelId) || HOSTELS[0];
+  const timeTier = String(req.query.timeTier || 'auto');
+  const demandTier = String(req.query.demandTier || 'auto');
+  const maxTotal = parseMaxTotal(req.query.maxTotal);
+
+  const pricingContext = buildCampusPricingContext({
+    fulfillmentMethod,
+    hostel,
+    slot: activeSlot,
+    timeTier,
+    demandTier,
+  });
+
   const batchPlan = buildBatchPlan({
     slots: SLOTS,
     hostels: HOSTELS,
@@ -148,42 +200,74 @@ router.get('/overview', (req, res) => {
     ];
   }
 
+  let totalMatchingItems = 0;
+  const overBudgetItems = [];
   const partners = CAMPUS_PARTNERS.map((partner) => ({
     ...partner,
     alreadyInSlotIds: SLOTS.filter((s) => hotKitchensBySlot[s.id].includes(partner.id)).map((s) => s.id),
-    items: partner.items.map((item) => {
-      const remainingStock =
-        campus.stockOverrides[item.id] !== undefined ? campus.stockOverrides[item.id] : item.stock;
-      const ratingMeta = campus.itemRatings[item.id] || { count: 0, tags: {} };
-      const topTags = Object.entries(ratingMeta.tags)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 2)
-        .map(([tag]) => tag);
-      return {
-        ...item,
-        partnerId: partner.id,
-        restaurantName: partner.name,
-        onTimeRate: partner.onTimeRate,
-        thermalClass: item.thermalClass || 'INSULATED_HOT',
-        remainingStock,
-        priceBreakdown: computeAllInItemPrice(item.price),
-        verifiedOrdersCount: ratingMeta.count,
-        topTags,
-      };
-    }),
+    items: partner.items
+      .map((item) => {
+        const remainingStock =
+          campus.stockOverrides[item.id] !== undefined ? campus.stockOverrides[item.id] : item.stock;
+        const ratingMeta = campus.itemRatings[item.id] || { count: 0, tags: {} };
+        const topTags = Object.entries(ratingMeta.tags)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 2)
+          .map(([tag]) => tag);
+        const priceBreakdown = computeAllInItemPrice(item.price, pricingContext);
+        const allowance = buildThreeWayAllowance({
+          itemPrice: item.price,
+          maxTotal,
+          activeMethod: fulfillmentMethod,
+          flow: 'campus',
+          hostel,
+          slot: activeSlot,
+          timeTier,
+          demandTier,
+        });
+        const withinLimit = maxTotal === null || priceBreakdown.allInTotal <= maxTotal;
+        const enriched = {
+          ...item,
+          partnerId: partner.id,
+          restaurantName: partner.name,
+          onTimeRate: partner.onTimeRate,
+          thermalClass: item.thermalClass || 'INSULATED_HOT',
+          remainingStock,
+          priceBreakdown,
+          allowance,
+          withinLimit,
+          verifiedOrdersCount: ratingMeta.count,
+          topTags,
+        };
+        if (withinLimit) totalMatchingItems += 1;
+        else overBudgetItems.push(enriched);
+        return enriched;
+      })
+      .filter((item) => item.withinLimit),
   }));
+
+  overBudgetItems.sort((a, b) => a.allowance.overBy - b.allowance.overBy);
 
   res.json({
     student,
     hostels: HOSTELS,
     slots,
     partners,
+    overBudgetItems,
     quickRatingTags: QUICK_RATING_TAGS,
     totalMenuItems: allItems.length,
+    totalMatchingItems,
+    activePlansCount: (campus.mealPlans || []).filter(
+      (p) => p.guestId === req.guestId && p.status === 'ACTIVE'
+    ).length,
+    pricingMeta: {
+      maxTotal,
+      ...pricingContext,
+    },
     clusterSummary: batchPlan.slotClusterSummary,
     carts: {
-      'lunch-1230': serializeSlotCart(req.guestId, 'lunch-1230'),
-      'dinner-2030': serializeSlotCart(req.guestId, 'dinner-2030'),
+      'lunch-1230': serializeSlotCart(req.guestId, 'lunch-1230', { fulfillmentMethod, hostelId, timeTier, demandTier }),
+      'dinner-2030': serializeSlotCart(req.guestId, 'dinner-2030', { fulfillmentMethod, hostelId, timeTier, demandTier }),
     },
     activeOrdersCount: (campus.campusOrders || []).filter(
       (o) => o.guestId === req.guestId && !['COLLECTED', 'CANCELLED', 'MISSED_PICKUP'].includes(o.status)
@@ -241,12 +325,24 @@ const buddySchema = z.object({
   slotId: z.string().optional().default('dinner-2030'),
   diet: z.enum(['auto', 'any', 'veg', 'non-veg']).optional().default('auto'),
   budget: z.number().min(50).max(1000).optional(),
+  fulfillmentMethod: z.enum(['DROP', 'PICKUP', 'DELIVERY']).optional().default('DROP'),
+  hostelId: z.string().optional(),
+  timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional().default('auto'),
+  demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional().default('auto'),
 });
 
 router.post('/budget-buddy', (req, res, next) => {
   try {
     const parsed = buddySchema.parse(req.body);
     const slot = getSlotById(parsed.slotId) || getSlotStatus(SLOTS[1]);
+    const hostel = HOSTELS.find((h) => h.id === parsed.hostelId) || HOSTELS[0];
+    const pricingContext = buildCampusPricingContext({
+      fulfillmentMethod: parsed.fulfillmentMethod,
+      hostel,
+      slot,
+      timeTier: parsed.timeTier,
+      demandTier: parsed.demandTier,
+    });
     const campus = store.getData().campus;
     const result = recommendBudgetMeals({
       items: getAllCampusItems(),
@@ -256,6 +352,7 @@ router.post('/budget-buddy', (req, res, next) => {
       budgetOverride: parsed.budget,
       stockOverrides: campus.stockOverrides,
       itemRatings: campus.itemRatings,
+      pricingContext,
     });
     return res.json({ slotId: slot.id, slotLabel: slot.label, ...result });
   } catch (err) {
@@ -269,9 +366,56 @@ router.get('/cart', (req, res) => {
   res.json(serializeSlotCart(req.guestId, slotId));
 });
 
+const campusContextSchema = z.object({
+  slotId: z.enum(['lunch-1230', 'dinner-2030']),
+  fulfillmentMethod: z.enum(['DROP', 'PICKUP', 'DELIVERY']).optional(),
+  hostelId: z.string().optional(),
+  timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional(),
+  demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional(),
+  maxAllIn: z.number().positive().nullable().optional(),
+});
+
+router.patch('/cart/context', (req, res, next) => {
+  try {
+    const parsed = campusContextSchema.parse(req.body);
+    const slot = getSlotById(parsed.slotId) || getSlotStatus(SLOTS[1]);
+    const cart = getSlotCart(req.guestId, slot.id);
+    const prevHostel = HOSTELS.find((h) => h.id === cart.hostelId) || HOSTELS[0];
+    const prevCtx = buildCampusPricingContext({
+      fulfillmentMethod: cart.fulfillmentMethod,
+      hostel: prevHostel,
+      slot,
+      timeTier: cart.timeTier,
+      demandTier: cart.demandTier,
+    });
+    const prevBill = calculateSlotBill(cart.items, slot, prevCtx);
+
+    if (parsed.fulfillmentMethod) cart.fulfillmentMethod = parsed.fulfillmentMethod;
+    if (parsed.hostelId && HOSTELS.some((h) => h.id === parsed.hostelId)) {
+      cart.hostelId = parsed.hostelId;
+    }
+    if (parsed.timeTier) cart.timeTier = parsed.timeTier;
+    if (parsed.demandTier) cart.demandTier = parsed.demandTier;
+
+    store.persist();
+    const serialized = serializeSlotCart(req.guestId, slot.id);
+    const priceChange =
+      cart.items.length > 0
+        ? diffTotals(prevBill.toPay, serialized.bill, parseMaxTotal(parsed.maxAllIn))
+        : null;
+
+    return res.json({ ...serialized, priceChange });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 const addSlotItemSchema = z.object({
   slotId: z.enum(['lunch-1230', 'dinner-2030']),
   hostelId: z.string().optional(),
+  fulfillmentMethod: z.enum(['DROP', 'PICKUP', 'DELIVERY']).optional(),
+  timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional(),
+  demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional(),
   itemId: z.string().min(1),
   quantity: z.number().int().min(1).max(10).optional().default(1),
 });
@@ -280,7 +424,12 @@ router.post('/cart/items', (req, res, next) => {
   try {
     const parsed = addSlotItemSchema.parse(req.body);
     const slot = getSlotById(parsed.slotId);
-    if (!slot || !slot.isOpen) {
+    const cart = getSlotCart(req.guestId, parsed.slotId);
+    const effectiveMethod = normalizeFulfillment(
+      parsed.fulfillmentMethod || cart.fulfillmentMethod,
+      'campus'
+    );
+    if (!slot || (effectiveMethod === 'DROP' && !slot.isOpen)) {
       return res.status(400).json({ error: 'This drop slot is currently full or locked.' });
     }
     const campus = store.getData().campus;
@@ -294,10 +443,12 @@ router.post('/cart/items', (req, res, next) => {
       return res.status(409).json({ error: 'Sorry, this dish is sold out for this slot.' });
     }
 
-    const cart = getSlotCart(req.guestId, slot.id);
     if (parsed.hostelId && HOSTELS.some((h) => h.id === parsed.hostelId)) {
       cart.hostelId = parsed.hostelId;
     }
+    if (parsed.fulfillmentMethod) cart.fulfillmentMethod = parsed.fulfillmentMethod;
+    if (parsed.timeTier) cart.timeTier = parsed.timeTier;
+    if (parsed.demandTier) cart.demandTier = parsed.demandTier;
 
     const existing = cart.items.find((i) => i.itemId === item.id);
     if (existing) {
@@ -405,7 +556,15 @@ router.patch('/cart/items/:itemId', (req, res, next) => {
 router.delete('/cart', (req, res) => {
   const slotId = String(req.query.slotId || 'dinner-2030');
   const campus = store.getData().campus;
-  campus.slotCarts[getCartKey(req.guestId, slotId)] = { slotId, hostelId: HOSTELS[0].id, items: [] };
+  const prev = getSlotCart(req.guestId, slotId);
+  campus.slotCarts[getCartKey(req.guestId, slotId)] = {
+    slotId,
+    hostelId: prev.hostelId || HOSTELS[0].id,
+    fulfillmentMethod: prev.fulfillmentMethod || 'DROP',
+    timeTier: prev.timeTier || 'auto',
+    demandTier: prev.demandTier || 'auto',
+    items: [],
+  };
   store.persist();
   res.json(serializeSlotCart(req.guestId, slotId));
 });
@@ -414,6 +573,12 @@ router.delete('/cart', (req, res) => {
 const placeDropOrderSchema = z.object({
   slotId: z.enum(['lunch-1230', 'dinner-2030']),
   hostelId: z.string().min(1),
+  fulfillmentMethod: z.enum(['DROP', 'PICKUP', 'DELIVERY']).optional(),
+  timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional(),
+  demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional(),
+  expectedToPay: z.number().optional(),
+  priceChangeConfirmed: z.boolean().optional().default(false),
+  maxAllIn: z.number().positive().nullable().optional(),
   paymentMethod: z.enum(['UPI', 'CARD', 'WALLET']).default('UPI'),
   includeClosingSpecialId: z.string().optional(),
 });
@@ -423,7 +588,12 @@ router.post('/orders', (req, res, next) => {
     const parsed = placeDropOrderSchema.parse(req.body);
     const campus = store.getData().campus;
     const slot = getSlotById(parsed.slotId);
-    if (!slot || !slot.isOpen) {
+    const cart = getSlotCart(req.guestId, parsed.slotId);
+    const fulfillmentMethod = normalizeFulfillment(
+      parsed.fulfillmentMethod || cart.fulfillmentMethod,
+      'campus'
+    );
+    if (!slot || (fulfillmentMethod === 'DROP' && !slot.isOpen)) {
       return res.status(400).json({ error: 'This drop slot is locked or full.' });
     }
     const hostel = HOSTELS.find((h) => h.id === parsed.hostelId);
@@ -431,7 +601,6 @@ router.post('/orders', (req, res, next) => {
       return res.status(404).json({ error: 'Hostel gate not found.' });
     }
 
-    const cart = getSlotCart(req.guestId, slot.id);
     if (!cart.items || cart.items.length === 0) {
       return res.status(400).json({ error: 'Add at least one meal to your drop cart first.' });
     }
@@ -456,6 +625,33 @@ router.post('/orders', (req, res, next) => {
       }
     }
 
+    const pricingContext = buildCampusPricingContext({
+      fulfillmentMethod,
+      hostel,
+      slot,
+      timeTier: parsed.timeTier || cart.timeTier || 'auto',
+      demandTier: parsed.demandTier || cart.demandTier || 'auto',
+    });
+    const bill = calculateSlotBill(orderItems, slot, pricingContext);
+
+    if (
+      parsed.expectedToPay !== undefined &&
+      Math.round(parsed.expectedToPay) !== Math.round(bill.toPay) &&
+      !parsed.priceChangeConfirmed
+    ) {
+      const priceChange = diffTotals(
+        parsed.expectedToPay,
+        bill,
+        parseMaxTotal(parsed.maxAllIn)
+      );
+      return res.status(409).json({
+        code: 'PRICE_CHANGED',
+        error: `Your checkout total changed from ₹${Math.round(parsed.expectedToPay)} to ₹${bill.toPay}. Please review and confirm before paying.`,
+        priceChange,
+        bill,
+      });
+    }
+
     // Decrement stock cleanly for local catalog dishes (live Swiggy & closing specials skip local stock)
     for (const item of orderItems) {
       if (item.isClosingSpecial || item.isLiveSwiggy) continue;
@@ -467,7 +663,6 @@ router.post('/orders', (req, res, next) => {
       }
     }
 
-    const bill = calculateSlotBill(orderItems, slot);
     const bagCode = generateBagCode();
     const sealId = generateSealId();
     const proxyPin = generateProxyPin();
@@ -482,6 +677,7 @@ router.post('/orders', (req, res, next) => {
       slotLabel: slot.label,
       cutoffTime: slot.cutoffTime,
       dropTime: slot.dropTime,
+      fulfillmentMethod,
       hostel: {
         id: hostel.id,
         name: hostel.name,
@@ -500,7 +696,10 @@ router.post('/orders', (req, res, next) => {
       bill,
       paymentMethod: parsed.paymentMethod,
       paymentStatus: 'DEMO_PREPAID',
-      rider: { name: 'Arjun Nair', vehicle: 'KA 01 EV 7742', gatePoint: hostel.dropRack || hostel.name },
+      rider:
+        fulfillmentMethod === 'PICKUP'
+          ? { name: 'Kitchen Counter Pickup', vehicle: 'Self-Pickup', gatePoint: partnerNames[0] || 'Partner Kitchen' }
+          : { name: 'Arjun Nair', vehicle: 'KA 01 EV 7742', gatePoint: hostel.dropRack || hostel.name },
       createdAt: new Date().toISOString(),
       atGateAt: null,
       collectedBy: null,
@@ -509,7 +708,14 @@ router.post('/orders', (req, res, next) => {
     };
 
     campus.campusOrders.unshift(order);
-    campus.slotCarts[getCartKey(req.guestId, slot.id)] = { slotId: slot.id, hostelId: hostel.id, items: [] };
+    campus.slotCarts[getCartKey(req.guestId, slot.id)] = {
+      slotId: slot.id,
+      hostelId: hostel.id,
+      fulfillmentMethod,
+      timeTier: parsed.timeTier || cart.timeTier || 'auto',
+      demandTier: parsed.demandTier || cart.demandTier || 'auto',
+      items: [],
+    };
     store.persist();
 
     return res.status(201).json({ order: decorateOrder(order) });
@@ -867,6 +1073,405 @@ router.get('/economics', (_req, res) => {
   });
 });
 
+// 6. Weekly & Monthly Meal Plans (Section 6.4)
+function getTodayDayCode() {
+  const idx = new Date().getDay();
+  return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx];
+}
+
+function decoratePlan(plan) {
+  const skippedCount = (plan.skippedDates || []).length;
+  const remainingMeals =
+    plan.status === 'CANCELLED' ? 0 : Math.max(0, plan.totalMeals - skippedCount);
+  const netPaid = Math.max(0, plan.totalPaid - (plan.refundedAmount || 0));
+  return {
+    ...plan,
+    skippedCount,
+    remainingMeals,
+    netPaid,
+    policy: MEAL_PLAN_POLICY,
+  };
+}
+
+router.get('/plans', (req, res) => {
+  const campus = store.getData().campus;
+  const myPlans = (campus.mealPlans || [])
+    .filter((p) => p.guestId === req.guestId)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .map(decoratePlan);
+
+  res.json({
+    catalog: MEAL_PLAN_CATALOG,
+    days: MEAL_PLAN_DAYS,
+    hostels: HOSTELS,
+    policy: MEAL_PLAN_POLICY,
+    myPlans,
+  });
+});
+
+const subscribePlanSchema = z.object({
+  planId: z.string().min(1),
+  cadence: z.enum(['WEEKLY', 'MONTHLY']),
+  slotType: z.enum(['LUNCH', 'DINNER', 'BOTH']),
+  days: z.array(z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'])).min(1, 'Select at least one meal day.'),
+  fulfillmentMethod: z.enum(['DROP', 'PICKUP']).default('DROP'),
+  hostelId: z.string().min(1),
+  paymentMethod: z.enum(['UPI', 'CARD', 'WALLET']).default('UPI'),
+});
+
+router.post('/plans/subscribe', (req, res, next) => {
+  try {
+    const parsed = subscribePlanSchema.parse(req.body);
+    const catalogPlan = MEAL_PLAN_CATALOG.find((p) => p.id === parsed.planId);
+    if (!catalogPlan) return res.status(404).json({ error: 'Meal plan not found.' });
+
+    const hostel = HOSTELS.find((h) => h.id === parsed.hostelId);
+    if (!hostel) return res.status(404).json({ error: 'Hostel gate not found.' });
+
+    const uniqueDays = [...new Set(parsed.days)];
+    const weeks = parsed.cadence === 'MONTHLY' ? 4 : 1;
+    const slotsPerDay = parsed.slotType === 'BOTH' ? 2 : 1;
+    const totalMeals = uniqueDays.length * slotsPerDay * weeks;
+
+    const pricePerMeal = catalogPlan.pricing[parsed.slotType];
+    const dropFeePerMeal = parsed.fulfillmentMethod === 'PICKUP' ? 0 : catalogPlan.dropFeePerMeal;
+    const gstPerMeal = Math.round(pricePerMeal * 0.05);
+    const allInPerMeal = pricePerMeal + dropFeePerMeal + gstPerMeal;
+
+    const mealSubtotal = pricePerMeal * totalMeals;
+    const totalDropFees = dropFeePerMeal * totalMeals;
+    const totalGst = gstPerMeal * totalMeals;
+    const totalPaid = mealSubtotal + totalDropFees + totalGst;
+
+    const campus = store.getData().campus;
+    if (!Array.isArray(campus.mealPlans)) campus.mealPlans = [];
+
+    const subscription = {
+      id: `PLAN-${crypto.randomInt(100000, 999999)}`,
+      guestId: req.guestId,
+      planId: catalogPlan.id,
+      partnerId: catalogPlan.partnerId,
+      restaurantName: catalogPlan.restaurantName,
+      planName: catalogPlan.name,
+      cadence: parsed.cadence,
+      weeks,
+      slotType: parsed.slotType,
+      days: uniqueDays,
+      fulfillmentMethod: parsed.fulfillmentMethod,
+      hostel: { id: hostel.id, name: hostel.name, cluster: hostel.cluster },
+      rotation: catalogPlan.rotation,
+      pricePerMeal,
+      dropFeePerMeal,
+      gstPerMeal,
+      allInPerMeal,
+      totalMeals,
+      mealSubtotal,
+      totalDropFees,
+      totalGst,
+      totalPaid,
+      refundedAmount: 0,
+      skippedDates: [],
+      status: 'ACTIVE',
+      paymentMethod: parsed.paymentMethod,
+      paymentStatus: 'DEMO_PREPAID',
+      createdAt: new Date().toISOString(),
+    };
+
+    campus.mealPlans.unshift(subscription);
+    store.persist();
+    return res.status(201).json({ plan: decoratePlan(subscription) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/plans/:id/pause', (req, res) => {
+  const campus = store.getData().campus;
+  const plan = (campus.mealPlans || []).find(
+    (p) => p.id === req.params.id && p.guestId === req.guestId
+  );
+  if (!plan) return res.status(404).json({ error: 'Meal plan not found.' });
+  if (plan.status === 'CANCELLED') {
+    return res.status(400).json({ error: 'Cancelled plans cannot be paused or resumed.' });
+  }
+  plan.status = plan.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+  plan.updatedAt = new Date().toISOString();
+  store.persist();
+  return res.json({ plan: decoratePlan(plan) });
+});
+
+const skipPlanSchema = z.object({
+  day: z.enum(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']),
+  slot: z.enum(['LUNCH', 'DINNER']),
+  simulatePastCutoff: z.boolean().optional().default(false),
+});
+
+router.post('/plans/:id/skip', (req, res, next) => {
+  try {
+    const parsed = skipPlanSchema.parse(req.body);
+    const campus = store.getData().campus;
+    const plan = (campus.mealPlans || []).find(
+      (p) => p.id === req.params.id && p.guestId === req.guestId
+    );
+    if (!plan) return res.status(404).json({ error: 'Meal plan not found.' });
+    if (plan.status !== 'ACTIVE') {
+      return res.status(400).json({ error: 'Only active meal plans can skip a day.' });
+    }
+    if (!plan.days.includes(parsed.day)) {
+      return res.status(400).json({ error: `${parsed.day} is not an active meal day on this plan.` });
+    }
+    if (plan.slotType !== 'BOTH' && plan.slotType !== parsed.slot) {
+      return res.status(400).json({ error: `This plan does not include ${parsed.slot.toLowerCase()} meals.` });
+    }
+
+    if (parsed.simulatePastCutoff) {
+      const cutoff = parsed.slot === 'LUNCH' ? MEAL_PLAN_POLICY.lunchCutoff : MEAL_PLAN_POLICY.dinnerCutoff;
+      return res.status(400).json({
+        code: 'CUTOFF_PASSED',
+        error: `Skip window closed. ${parsed.slot === 'LUNCH' ? 'Lunch' : 'Dinner'} cut-off is ${cutoff} — portion is already committed to the kitchen.`,
+      });
+    }
+
+    const skipKey = `${parsed.day}::${parsed.slot}`;
+    if ((plan.skippedDates || []).some((s) => `${s.day}::${s.slot}` === skipKey)) {
+      return res.status(409).json({ error: `${parsed.day} ${parsed.slot} is already skipped.` });
+    }
+
+    const refundAmount = plan.allInPerMeal;
+    plan.skippedDates.push({
+      day: parsed.day,
+      slot: parsed.slot,
+      refundAmount,
+      dish: plan.rotation?.[parsed.day]?.[parsed.slot] || 'Scheduled meal',
+      skippedAt: new Date().toISOString(),
+    });
+    plan.refundedAmount = Math.min(plan.totalPaid, (plan.refundedAmount || 0) + refundAmount);
+    store.persist();
+    return res.json({ plan: decoratePlan(plan), refundAmount });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/plans/:id/cancel', (req, res) => {
+  const campus = store.getData().campus;
+  const plan = (campus.mealPlans || []).find(
+    (p) => p.id === req.params.id && p.guestId === req.guestId
+  );
+  if (!plan) return res.status(404).json({ error: 'Meal plan not found.' });
+  if (plan.status === 'CANCELLED') {
+    return res.status(400).json({ error: 'This meal plan is already cancelled.' });
+  }
+
+  const remaining = Math.max(0, plan.totalMeals - (plan.skippedDates || []).length);
+  const cancelRefund = remaining * plan.allInPerMeal;
+  plan.status = 'CANCELLED';
+  plan.refundedAmount = Math.min(plan.totalPaid, (plan.refundedAmount || 0) + cancelRefund);
+  plan.cancelledAt = new Date().toISOString();
+  plan.cancelRefund = cancelRefund;
+  store.persist();
+  return res.json({ plan: decoratePlan(plan), cancelRefund });
+});
+
+// 7. Provider Consolidated Forecast (Sections 6.3 & 6.4)
+router.get('/forecast', (req, res) => {
+  const campus = store.getData().campus;
+  const rawDay = String(req.query.day || getTodayDayCode()).toUpperCase();
+  const selectedDay = MEAL_PLAN_DAYS.includes(rawDay) ? rawDay : getTodayDayCode();
+
+  const partnerMap = new Map();
+  for (const partner of CAMPUS_PARTNERS) {
+    partnerMap.set(partner.id, {
+      partnerId: partner.id,
+      restaurantName: partner.name,
+      cuisine: partner.cuisine,
+      onTimeRate: partner.onTimeRate,
+      prepLeadMins: partner.prepLeadMins,
+      slots: {
+        'lunch-1230': {
+          slotId: 'lunch-1230',
+          label: 'Lunch Drop · 12:30 PM',
+          cutoffTime: '11:30 AM',
+          safePrepWindow: '11:45 AM – 12:10 PM',
+          dropTime: '12:30 PM',
+          oneOffDropOrders: 0,
+          committedPlanPortions: 0,
+          dropPortions: 0,
+          pickupPortions: 0,
+          totalPortions: 0,
+          dishes: {},
+          hostels: {},
+        },
+        'dinner-2030': {
+          slotId: 'dinner-2030',
+          label: 'Dinner Drop · 8:30 PM',
+          cutoffTime: '7:30 PM',
+          safePrepWindow: '7:45 PM – 8:10 PM',
+          dropTime: '8:30 PM',
+          oneOffDropOrders: 0,
+          committedPlanPortions: 0,
+          dropPortions: 0,
+          pickupPortions: 0,
+          totalPortions: 0,
+          dishes: {},
+          hostels: {},
+        },
+      },
+    });
+  }
+
+  const addDish = (bucket, dishName, qty) => {
+    if (!dishName || qty <= 0) return;
+    bucket.dishes[dishName] = (bucket.dishes[dishName] || 0) + qty;
+  };
+  const addHostel = (bucket, hostelName, qty) => {
+    if (!hostelName || qty <= 0) return;
+    bucket.hostels[hostelName] = (bucket.hostels[hostelName] || 0) + qty;
+  };
+
+  for (const sb of campus.seedBatches || []) {
+    const p = partnerMap.get(sb.restaurantId);
+    if (!p || !p.slots[sb.slotId]) continue;
+    const b = p.slots[sb.slotId];
+    const hName = HOSTELS.find((h) => h.id === sb.hostelId)?.name || sb.hostelId;
+    b.oneOffDropOrders += sb.orderCount;
+    b.dropPortions += sb.orderCount;
+    b.totalPortions += sb.orderCount;
+    addHostel(b, hName, sb.orderCount);
+    const catalogItem = CAMPUS_PARTNERS.find((cp) => cp.id === sb.restaurantId)?.items?.[0];
+    addDish(b, catalogItem?.name || 'Batch slot meal', sb.orderCount);
+  }
+
+  for (const sp of campus.seedPlanCommitments || []) {
+    const p = partnerMap.get(sp.partnerId);
+    if (!p || !p.slots[sp.slotId]) continue;
+    const b = p.slots[sp.slotId];
+    const hName = HOSTELS.find((h) => h.id === sp.hostelId)?.name || sp.hostelId;
+    const planDef = MEAL_PLAN_CATALOG.find((mp) => mp.partnerId === sp.partnerId);
+    const slotKey = sp.slotId === 'lunch-1230' ? 'LUNCH' : 'DINNER';
+    const dishName = planDef?.rotation?.[selectedDay]?.[slotKey] || 'Rotation Meal';
+    const pickupCount = sp.pickupPortions || 0;
+    const dropCount = Math.max(0, sp.portions - pickupCount);
+    b.committedPlanPortions += sp.portions;
+    b.dropPortions += dropCount;
+    b.pickupPortions += pickupCount;
+    b.totalPortions += sp.portions;
+    addDish(b, dishName, sp.portions);
+    if (dropCount > 0) addHostel(b, hName, dropCount);
+  }
+
+  for (const o of campus.campusOrders || []) {
+    if (['CANCELLED', 'MISSED_PICKUP'].includes(o.status)) continue;
+    for (const item of o.items || []) {
+      const p = partnerMap.get(item.partnerId);
+      if (!p || !p.slots[o.slotId]) continue;
+      const b = p.slots[o.slotId];
+      const qty = item.quantity || 1;
+      b.oneOffDropOrders += qty;
+      if (o.fulfillmentMethod === 'PICKUP') {
+        b.pickupPortions += qty;
+      } else {
+        b.dropPortions += qty;
+        addHostel(b, o.hostel?.name || 'Hostel Gate', qty);
+      }
+      b.totalPortions += qty;
+      addDish(b, item.name, qty);
+    }
+  }
+
+  let pausedPlansExcluded = 0;
+  let skippedMealsExcluded = 0;
+  for (const plan of campus.mealPlans || []) {
+    if (plan.status === 'CANCELLED') continue;
+    if (plan.status === 'PAUSED') {
+      pausedPlansExcluded += 1;
+      continue;
+    }
+    if (!plan.days.includes(selectedDay)) continue;
+
+    const p = partnerMap.get(plan.partnerId);
+    if (!p) continue;
+    const targetSlots = plan.slotType === 'BOTH' ? ['LUNCH', 'DINNER'] : [plan.slotType];
+
+    for (const sk of targetSlots) {
+      const isSkipped = (plan.skippedDates || []).some(
+        (s) => s.day === selectedDay && s.slot === sk
+      );
+      if (isSkipped) {
+        skippedMealsExcluded += 1;
+        continue;
+      }
+      const slotId = sk === 'LUNCH' ? 'lunch-1230' : 'dinner-2030';
+      const b = p.slots[slotId];
+      const dishName = plan.rotation?.[selectedDay]?.[sk] || 'Rotation Meal';
+      b.committedPlanPortions += 1;
+      if (plan.fulfillmentMethod === 'PICKUP') {
+        b.pickupPortions += 1;
+      } else {
+        b.dropPortions += 1;
+        addHostel(b, plan.hostel?.name || 'Hostel Gate', 1);
+      }
+      b.totalPortions += 1;
+      addDish(b, dishName, 1);
+    }
+  }
+
+  const providers = Array.from(partnerMap.values()).map((prov) => {
+    const slotList = Object.values(prov.slots).map((s) => ({
+      ...s,
+      dishes: Object.entries(s.dishes)
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count),
+      hostels: Object.entries(s.hostels)
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count),
+    }));
+    return {
+      partnerId: prov.partnerId,
+      restaurantName: prov.restaurantName,
+      cuisine: prov.cuisine,
+      onTimeRate: prov.onTimeRate,
+      prepLeadMins: prov.prepLeadMins,
+      totalDayPortions: slotList.reduce((acc, s) => acc + s.totalPortions, 0),
+      slots: slotList,
+    };
+  });
+
+  const totals = providers.reduce(
+    (acc, prov) => {
+      for (const s of prov.slots) {
+        acc.totalPortions += s.totalPortions;
+        acc.oneOffDropOrders += s.oneOffDropOrders;
+        acc.committedPlanPortions += s.committedPlanPortions;
+        acc.dropPortions += s.dropPortions;
+        acc.pickupPortions += s.pickupPortions;
+      }
+      return acc;
+    },
+    {
+      totalPortions: 0,
+      oneOffDropOrders: 0,
+      committedPlanPortions: 0,
+      dropPortions: 0,
+      pickupPortions: 0,
+    }
+  );
+
+  res.json({
+    selectedDay,
+    days: MEAL_PLAN_DAYS,
+    policy: MEAL_PLAN_POLICY,
+    totals: {
+      ...totals,
+      pausedPlansExcluded,
+      skippedMealsExcluded,
+    },
+    providers,
+    disclaimer:
+      'Scheduled demand consolidates individual one-off drop orders + active committed meal-plan portions per provider and window. Pilot seed commitments included alongside live guest orders.',
+  });
+});
+
 // Privacy control from Page 8 risk table ("Collect little, ask consent, allow deletion")
 router.delete('/privacy/data', (req, res) => {
   const campus = store.getData().campus;
@@ -876,6 +1481,7 @@ router.delete('/privacy/data', (req, res) => {
     if (key.startsWith(`${req.guestId}::`)) delete campus.slotCarts[key];
   }
   campus.campusOrders = (campus.campusOrders || []).filter((o) => o.guestId !== req.guestId);
+  campus.mealPlans = (campus.mealPlans || []).filter((p) => p.guestId !== req.guestId);
   store.persist();
   res.json({ deleted: true });
 });

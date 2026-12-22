@@ -15,6 +15,8 @@ import {
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
+import AllInFilterBar from '../components/AllInFilterBar';
+import OverBudgetPanel from '../components/OverBudgetPanel';
 
 export default function RestaurantPage() {
   const { slug } = useParams();
@@ -25,10 +27,22 @@ export default function RestaurantPage() {
     addItemToCart,
     updateCartQuantity,
     toast,
+    maxAllIn,
+    setMaxAllIn,
+    fulfillment,
+    timeTier,
+    demandTier,
+    activeAddressId,
+    addresses,
+    selectFulfillment,
+    selectTimeTier,
+    selectDemandTier,
+    selectAddress,
   } = useApp();
 
   const [restaurant, setRestaurant] = useState(null);
   const [offers, setOffers] = useState([]);
+  const [pricingMeta, setPricingMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -41,11 +55,20 @@ export default function RestaurantPage() {
     let active = true;
     setLoading(true);
     setError('');
-    apiFetch(`/api/restaurants/${slug}`)
+    const params = new URLSearchParams({
+      fulfillment,
+      timeTier,
+      demandTier,
+    });
+    if (maxAllIn) params.set('maxTotal', String(maxAllIn));
+    if (activeAddressId) params.set('addressId', activeAddressId);
+
+    apiFetch(`/api/restaurants/${slug}?${params.toString()}`)
       .then((d) => {
         if (!active) return;
         setRestaurant(d.restaurant);
         setOffers(d.offers || []);
+        setPricingMeta(d.pricingMeta || null);
       })
       .catch((err) => {
         if (active) setError(err.message || 'Restaurant not found.');
@@ -56,7 +79,7 @@ export default function RestaurantPage() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, maxAllIn, fulfillment, timeTier, demandTier, activeAddressId]);
 
   const cartQtyMap = useMemo(() => {
     const map = {};
@@ -99,7 +122,7 @@ export default function RestaurantPage() {
     toast(`Coupon ${code} copied! Apply it at checkout.`, 'success');
   };
 
-  if (loading) {
+  if (loading && !restaurant) {
     return (
       <div className="menu-container">
         <div className="skeleton" style={{ height: 150, marginBottom: 24 }} />
@@ -123,6 +146,10 @@ export default function RestaurantPage() {
 
   const isFav = favoriteIds.includes(restaurant.id);
   const itemCount = cart?.bill?.itemCount || 0;
+  const unlockPickupHint =
+    maxAllIn &&
+    fulfillment === 'DELIVERY' &&
+    restaurant.pickupMatchingCount > restaurant.filteredMenuCount;
 
   return (
     <div className="menu-container">
@@ -203,6 +230,46 @@ export default function RestaurantPage() {
         ))}
       </div>
 
+      {/* All-In Checkout Filter Bar */}
+      <AllInFilterBar
+        mode="regular"
+        maxTotal={maxAllIn}
+        onMaxTotalChange={setMaxAllIn}
+        fulfillment={fulfillment}
+        onFulfillmentChange={selectFulfillment}
+        timeTier={timeTier}
+        onTimeTierChange={selectTimeTier}
+        demandTier={demandTier}
+        onDemandTierChange={selectDemandTier}
+        pricingMeta={pricingMeta}
+        addresses={addresses}
+        selectedAddressId={activeAddressId}
+        onAddressChange={selectAddress}
+        summaryText={
+          maxAllIn
+            ? `Showing ${restaurant.filteredMenuCount} of ${restaurant.totalMenuCount} dishes ≤ ₹${maxAllIn} all-in`
+            : `${restaurant.totalMenuCount} dishes · showing exact all-in totals`
+        }
+      />
+
+      {unlockPickupHint && (
+        <div className="demo-note" style={{ marginTop: 0, marginBottom: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <span>
+            Switch to <strong>Self-Pickup</strong> to unlock{' '}
+            <strong>{restaurant.pickupMatchingCount - restaurant.filteredMenuCount}</strong> more dish
+            {restaurant.pickupMatchingCount - restaurant.filteredMenuCount === 1 ? '' : 'es'} under ₹{maxAllIn} all-in!
+          </span>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '5px 11px', fontSize: 12 }}
+            onClick={() => selectFulfillment('PICKUP')}
+          >
+            Switch to Self-Pickup
+          </button>
+        </div>
+      )}
+
       <div className="menu-controls">
         <div className="search-input-wrap">
           <Search size={16} color="#7e808c" />
@@ -234,18 +301,34 @@ export default function RestaurantPage() {
       {filteredCategories.length === 0 ? (
         <div className="empty-state">
           <h2>No dishes match</h2>
-          <p>Try clearing your menu search or diet filter.</p>
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => {
-              setMenuQuery('');
-              setVegOnly(false);
-              setBestsellerOnly(false);
-            }}
-          >
-            Reset Menu Filters
-          </button>
+          <p>
+            {maxAllIn
+              ? `No dishes fit within ₹${maxAllIn} all-in for ${fulfillment === 'PICKUP' ? 'Self-Pickup' : 'Delivery'} under current charges.`
+              : 'Try clearing your menu search or diet filter.'}
+          </p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {unlockPickupHint && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => selectFulfillment('PICKUP')}
+              >
+                Switch to Self-Pickup
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                setMenuQuery('');
+                setVegOnly(false);
+                setBestsellerOnly(false);
+                setMaxAllIn(null);
+              }}
+            >
+              Reset Menu Filters
+            </button>
+          </div>
         </div>
       ) : (
         filteredCategories.map((cat) => {
@@ -266,6 +349,7 @@ export default function RestaurantPage() {
               {!isClosed &&
                 cat.items.map((item) => {
                   const qty = cartQtyMap[item.id] || 0;
+                  const bd = item.allInBreakdown;
                   return (
                     <div key={item.id} className="dish-card">
                       <div>
@@ -278,7 +362,17 @@ export default function RestaurantPage() {
                           )}
                         </div>
                         <h3 className="dish-name">{item.name}</h3>
-                        <div className="dish-price">₹{item.price}</div>
+                        <div className="dish-price">
+                          ₹{item.price}
+                          {bd && (
+                            <span className="dish-allin-line">
+                              ₹{bd.allInTotal} all-in
+                              <span style={{ fontWeight: 500, opacity: 0.85 }}>
+                                (incl. ₹{bd.deliveryTotal} {bd.fulfillmentMethod === 'PICKUP' ? 'pickup' : bd.fulfillmentMethod === 'DROP' ? 'drop' : 'deliv.'} + ₹{bd.platformFee} plat. + ₹{bd.gst} GST)
+                              </span>
+                            </span>
+                          )}
+                        </div>
                         <div className="dish-rating">
                           <Star size={12} fill="currentColor" /> {item.rating.toFixed(1)}{' '}
                           <span>({item.ratingCount})</span>
@@ -324,13 +418,24 @@ export default function RestaurantPage() {
         })
       )}
 
+      <OverBudgetPanel
+        maxTotal={maxAllIn}
+        activeFulfillment={fulfillment}
+        items={restaurant.overBudgetItems || []}
+        kind="dish"
+        onSwitchFulfillment={selectFulfillment}
+        defaultOpen={filteredCategories.length === 0}
+      />
+
       {itemCount > 0 && (
         <Link to="/checkout" className="floating-cart-bar">
           <div>
             <strong>
-              {itemCount} {itemCount === 1 ? 'item' : 'items'} | ₹{cart.bill.itemTotal}
+              {itemCount} {itemCount === 1 ? 'item' : 'items'} | ₹{cart.bill.toPay} all-in
             </strong>
-            <small>from {cart.restaurant?.name}</small>
+            <small>
+              from {cart.restaurant?.name} ({cart.bill.fulfillmentMethod === 'PICKUP' ? 'Self-Pickup' : 'Delivery'})
+            </small>
           </div>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800 }}>
             VIEW CART <ShoppingBag size={18} />

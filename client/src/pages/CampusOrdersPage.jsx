@@ -16,11 +16,6 @@ export default function CampusOrdersPage() {
 
   return (
     <div className="menu-container">
-      <div style={{ marginBottom: 16 }}>
-        <Link to="/campus-drop" className="btn btn-ghost" style={{ paddingLeft: 0 }}>
-          <ArrowLeft size={16} /> Back to Campus Drop
-        </Link>
-      </div>
       <h1 className="section-title" style={{ marginBottom: 4 }}>
         My Campus Drops
       </h1>

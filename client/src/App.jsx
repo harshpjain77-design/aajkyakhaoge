@@ -1,6 +1,7 @@
 import React from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import CampusSubNav from './components/CampusSubNav';
 import Footer from './components/Footer';
 import LocationModal from './components/LocationModal';
 import ReplaceCartModal from './components/ReplaceCartModal';
@@ -16,12 +17,18 @@ import CampusDropPage from './pages/CampusDropPage';
 import CampusOrdersPage from './pages/CampusOrdersPage';
 import CampusOrderPage from './pages/CampusOrderPage';
 import CampusEconomicsPage from './pages/CampusEconomicsPage';
+import CampusPlansPage from './pages/CampusPlansPage';
+import CampusForecastPage from './pages/CampusForecastPage';
 import SwiggyLivePage from './pages/SwiggyLivePage';
 
 export default function App() {
+  const { pathname } = useLocation();
+  const isCampusRoute = pathname.startsWith('/campus-drop');
+
   return (
     <div className="app-shell">
       <Navbar />
+      {isCampusRoute && <CampusSubNav />}
       <main className="app-main">
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -36,6 +43,8 @@ export default function App() {
           <Route path="/campus-drop" element={<CampusDropPage />} />
           <Route path="/campus-drop/orders" element={<CampusOrdersPage />} />
           <Route path="/campus-drop/orders/:id" element={<CampusOrderPage />} />
+          <Route path="/campus-drop/plans" element={<CampusPlansPage />} />
+          <Route path="/campus-drop/forecast" element={<CampusForecastPage />} />
           <Route path="/campus-drop/economics" element={<CampusEconomicsPage />} />
           <Route path="/live" element={<SwiggyLivePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
