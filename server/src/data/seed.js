@@ -13,7 +13,7 @@ const IMAGES = {
   naan: img('photo-1601050690597-df0568f70950'),
   dosa: img('photo-1668236543090-82eba5ee5976'),
   idli: img('photo-1589301760014-d929f3979dbc'),
-  noodles: img('photo-1569718212165-3a8278d5f624'),
+  noodles: img('photo-1603133872878-684f208fb84b'),
   momos: img('photo-1625220194771-7ebdea0b70b9'),
   friedRice: img('photo-1603133872878-684f208fb84b'),
   thali: img('photo-1546833999-b9f581a1996d'),
@@ -37,7 +37,7 @@ const IMAGES = {
   pancake: img('photo-1567620905732-2d1ec7ab7445'),
   drink: img('photo-1544145945-f90425340c7e'),
   chaat: img('photo-1606491956689-2ea866880c84'),
-  dal: img('photo-1546833998-877b37c2e5c6'),
+  dal: img('photo-1585937421612-70a008356fbe'),
   steak: img('photo-1544025162-d76694265947'),
   waffle: img('photo-1562376552-0d160a2f238d'),
 };

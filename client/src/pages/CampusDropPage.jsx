@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   BarChart3,
@@ -9,16 +9,19 @@ import {
   GraduationCap,
   MapPin,
   Package,
+  Radio,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   ThumbsUp,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
+import LiveSwiggyBrowser from '../components/LiveSwiggyBrowser';
 
 const BUDDY_PROMPTS = [
   'Veg, under ₹150',
@@ -30,12 +33,28 @@ const BUDDY_PROMPTS = [
 export default function CampusDropPage() {
   const { toast } = useApp();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedSlotId, setSelectedSlotId] = useState('dinner-2030');
   const [selectedHostelId, setSelectedHostelId] = useState('hostel-a');
-  const [activeTab, setActiveTab] = useState('menu'); // menu | picks | vote | specials
+  const [activeTab, setActiveTab] = useState('menu'); // menu | live | picks | vote | specials
+  const [liveConnected, setLiveConnected] = useState(false);
+
+  // Auto-open the Live Swiggy tab right inside Campus Drop when returning from OAuth!
+  useEffect(() => {
+    const flag = searchParams.get('swiggy');
+    if (flag === 'connected') {
+      setActiveTab('live');
+      setLiveConnected(true);
+      toast('Live Swiggy connected! Browse real nearby restaurants inside Campus Drop.', 'success');
+      setSearchParams({}, { replace: true });
+    } else if (flag === 'error') {
+      toast(searchParams.get('message') || 'Could not connect Live Swiggy.', 'error');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams, toast]);
 
   // Verify student modal
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -99,7 +118,10 @@ export default function CampusDropPage() {
     [overview, selectedSlotId]
   );
 
-  const activeCart = overview?.carts?.[selectedSlotId] || { items: [], bill: { itemCount: 0, itemTotal: 0, studentFee: 0, gst: 0, toPay: 0, studentSavings: 0 } };
+  const activeCart = overview?.carts?.[selectedSlotId] || {
+    items: [],
+    bill: { itemCount: 0, itemTotal: 0, studentFee: 0, gst: 0, toPay: 0, studentSavings: 0 },
+  };
 
   const cartQtyMap = useMemo(() => {
     const map = {};
@@ -143,6 +165,33 @@ export default function CampusDropPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedSlotId]);
 
+  const addLiveItemToSlotCart = async (restaurant, item) => {
+    try {
+      const updated = await apiFetch('/api/campus/cart/live-item', {
+        method: 'POST',
+        body: {
+          slotId: selectedSlotId,
+          hostelId: selectedHostelId,
+          itemId: String(item.id),
+          partnerId: `live-${restaurant.id}`,
+          restaurantName: restaurant.name,
+          name: item.name,
+          price: item.price,
+          veg: item.veg,
+          image: item.image || restaurant.image || '',
+          quantity: 1,
+        },
+      });
+      setOverview((prev) => ({
+        ...prev,
+        carts: { ...prev.carts, [selectedSlotId]: updated },
+      }));
+      toast(`Added "${item.name}" to ${activeSlot?.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} Drop`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   const addToSlotCart = async (itemId, source) => {
     try {
       const updated = await apiFetch('/api/campus/cart/items', {
@@ -153,7 +202,7 @@ export default function CampusDropPage() {
         ...prev,
         carts: { ...prev.carts, [selectedSlotId]: updated },
       }));
-      toast(`Added to ${activeSlot?.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} Drop!`, 'success');
+      toast(`Added to ${activeSlot?.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} Drop`, 'success');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -241,7 +290,7 @@ export default function CampusDropPage() {
   if (loading || !overview) {
     return (
       <div className="container section">
-        <div className="skeleton" style={{ height: 180, marginBottom: 20 }} />
+        <div className="skeleton" style={{ height: 110, marginBottom: 18 }} />
         <div className="skeleton" style={{ height: 220 }} />
       </div>
     );
@@ -250,147 +299,107 @@ export default function CampusDropPage() {
   const extraSpecialPrice = bundledSpecial ? bundledSpecial.specialPrice : 0;
   const extraSpecialGst = bundledSpecial ? Math.round(bundledSpecial.specialPrice * 0.05) : 0;
   const finalToPay = activeCart.bill.toPay + extraSpecialPrice + extraSpecialGst;
+  const activeHostel = overview.hostels.find((h) => h.id === selectedHostelId) || overview.hostels[0];
 
   return (
     <div className="container" style={{ paddingBottom: 60 }}>
-      {/* Hero Banner */}
-      <section className="campus-hero">
-        <div className="campus-hero-top">
-          <div>
-            <div className="campus-eyebrow">
-              <span className="dot" /> Swiggy Campus Drop · Food for Thought 2.0
-            </div>
-            <h1 className="campus-title">
-              Your budget meal, at your <span>hostel gate</span> at a fixed time.
-            </h1>
-            <p className="campus-promise">
-              Order individually from any partner kitchen’s short slot menu — share a timed drop for
-              just <strong>₹7</strong> (instead of ₹30 solo). No need to agree with anyone on what to eat.
-            </p>
-          </div>
-
-          <div className="campus-actions-row">
-            {overview.student?.verified ? (
-              <span className="verify-badge">
-                <CheckCircle2 size={15} /> Student Verified ({overview.student.collegeName})
-              </span>
-            ) : (
-              <button type="button" className="verify-badge unverified" onClick={() => setVerifyOpen(true)}>
-                <GraduationCap size={16} /> Verify via Student Rewards
-              </button>
-            )}
-
-            <Link to="/campus-drop/orders" className="btn btn-outline">
-              <Package size={16} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
-            </Link>
-
-            <Link to="/live" className="btn btn-outline btn-sm">
-              Connect Live Swiggy
-            </Link>
-            <Link to="/campus-drop/economics" className="btn btn-outline">
-              <BarChart3 size={16} /> Unit Economics
-            </Link>
-          </div>
+      {/* Clean Calm Swiggy Header */}
+      <header className="cd-header">
+        <div>
+          <h1 className="cd-title">
+            Campus <span>Drop</span>
+          </h1>
+          <p className="cd-subtitle">
+            Fixed-time hostel gate delivery for <strong>₹7</strong> (vs ₹30 solo) · Order individually from 6 real brands
+          </p>
         </div>
 
-        {/* Hostel Gate Selector */}
-        <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <MapPin size={14} color="#fc8019" /> Drop Gate:
-          </span>
-          {overview.hostels.map((h) => (
-            <button
-              key={h.id}
-              type="button"
-              className={`city-chip ${selectedHostelId === h.id ? 'active' : ''}`}
-              onClick={() => setSelectedHostelId(h.id)}
-            >
-              {h.name}
+        <div className="cd-header-actions">
+          {overview.student?.verified ? (
+            <span className="verify-badge">
+              <CheckCircle2 size={15} /> Verified Student
+            </span>
+          ) : (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setVerifyOpen(true)}>
+              <GraduationCap size={15} /> Verify Student
             </button>
-          ))}
+          )}
+          <Link to="/campus-drop/orders" className="btn btn-outline btn-sm">
+            <Package size={15} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
+          </Link>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'live' ? 'btn-veg' : 'btn-outline'}`}
+            onClick={() => setActiveTab('live')}
+          >
+            <Radio size={15} color={activeTab === 'live' ? '#fff' : '#1ba672'} />
+            {liveConnected ? 'Live Swiggy (On)' : 'Live Mode'}
+          </button>
+          <Link to="/campus-drop/economics" className="btn btn-ghost btn-sm" title="PM Unit Economics & Ops">
+            <BarChart3 size={15} /> Economics
+          </Link>
+        </div>
+      </header>
+
+      {/* Single Unified Drop Bar: Hostel Gate + Segmented Slot Switcher + Live Drop Count */}
+      <section className="cd-control-bar">
+        <div className="cd-gate-picker">
+          <MapPin size={16} color="#fc8019" />
+          <label htmlFor="hostel-gate-select" className="sr-label">Drop Gate</label>
+          <select
+            id="hostel-gate-select"
+            value={selectedHostelId}
+            onChange={(e) => setSelectedHostelId(e.target.value)}
+            className="cd-select"
+          >
+            {overview.hostels.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="cd-slot-toggle" role="tablist" aria-label="Delivery slot">
+          {overview.slots.map((slot) => {
+            const active = slot.id === selectedSlotId;
+            return (
+              <button
+                key={slot.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`cd-slot-btn ${active ? 'active' : ''}`}
+                onClick={() => setSelectedSlotId(slot.id)}
+              >
+                <span className="cd-slot-name">
+                  {slot.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} · {slot.dropTime}
+                </span>
+                <span className="cd-slot-meta">
+                  <Clock size={11} /> Order by {slot.cutoffTime}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="cd-live-count">
+          <Users size={15} color="#1ba672" />
+          <span>
+            <strong>{activeSlot?.currentOrders || 0}</strong> students in this drop · <strong>₹7</strong> fee
+          </span>
         </div>
       </section>
 
-      {/* Lunch & Dinner Slot Selector (Separate carts & payments) */}
-      <div className="slot-grid">
-        {overview.slots.map((slot) => {
-          const isActive = slot.id === selectedSlotId;
-          const slotCartCount = overview.carts?.[slot.id]?.bill?.itemCount || 0;
-          const pct = Math.min(100, Math.round((slot.currentOrders / 10) * 100));
-          return (
-            <button
-              key={slot.id}
-              type="button"
-              className={`slot-card ${isActive ? 'active' : ''}`}
-              onClick={() => setSelectedSlotId(slot.id)}
-            >
-              <div className="slot-card-head">
-                <h2 className="slot-card-title">{slot.label}</h2>
-                <span className={`slot-pill ${slot.launchGateReached ? '' : 'warn'}`}>
-                  {slot.launchGateReached
-                    ? 'Launch Gate Met'
-                    : slot.breakEvenReached
-                    ? 'Profitable Batch'
-                    : 'Building Batch'}
-                </span>
-              </div>
-              <div className="slot-meta">
-                <span>
-                  <Clock size={13} style={{ display: 'inline', marginRight: 4 }} />
-                  Order by <strong>{slot.cutoffTime}</strong>
-                </span>
-                <span>Drop Fee: <strong>₹{slot.studentFee}</strong> (vs ₹{slot.soloDeliveryRef} solo)</span>
-                {slotCartCount > 0 && (
-                  <strong style={{ color: 'var(--veg)' }}>{slotCartCount} in slot cart</strong>
-                )}
-              </div>
-              <div className="slot-meter">
-                <div className="slot-meter-fill" style={{ width: `${pct}%` }} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-                <span>{slot.currentOrders} orders queued in this drop</span>
-                <span>Break-even: 2.4 · Launch gate: 5</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Live Cluster Consolidation Strip (Zero-discount density nudge!) */}
-      {(overview.clusterSummary || []).filter((c) => c.slotId === selectedSlotId).length > 0 && (
-        <div className="cluster-strip">
-          {overview.clusterSummary
-            .filter((c) => c.slotId === selectedSlotId)
-            .map((c) => (
-              <div key={`${c.slotId}-${c.cluster}`} className="cluster-chip-card">
-                <div>
-                  <strong>{c.cluster}</strong> · {c.totalOrders} orders ({c.tripCount} {c.tripCount === 1 ? 'trip' : 'auto-split trips'})
-                  <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
-                    {c.splitRequired ? 'Auto-split > 10 bags for thermal safety' : 'Grouped on 1 rider trip for low ₹7 fee'}
-                  </div>
-                </div>
-                <span className={`status-pill ${c.status === 'LAUNCH_GATE_MET' ? 'DELIVERED' : ''}`}>
-                  ₹{c.contributionPerOrder}/ord
-                </span>
-              </div>
-            ))}
-        </div>
-      )}
-
-      {/* Budget Buddy AI Assistant (4-step deterministic logic; confirm before adding) */}
-      <section className="buddy-card">
-        <div className="buddy-head">
-          <div>
-            <div className="buddy-badge">
-              <Sparkles size={14} /> Budget Buddy · Smart Slot Recommender
-            </div>
-            <h2 style={{ margin: '4px 0 0', fontSize: 22, fontWeight: 800 }}>
-              Tell us your diet &amp; budget — get 3 all-in options
-            </h2>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-              Suggest-then-confirm · Never auto-adds or invents prices
+      {/* Clean Low-Noise Budget Buddy Bar */}
+      <section className="cd-buddy">
+        <div className="cd-buddy-head">
+          <span className="buddy-badge">
+            <Sparkles size={14} /> Budget Buddy
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span className="cd-buddy-hint">
+              Enter your diet &amp; max all-in budget (meal + ₹7 fee + GST)
             </span>
             <Link to="/budget-buddy" style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-ink)' }}>
               Open full Budget Buddy →
@@ -407,13 +416,12 @@ export default function CampusDropPage() {
         >
           <input
             className="buddy-input"
-            placeholder='Try "Veg, under ₹150" or "High protein under ₹165"...'
+            placeholder='e.g. "Veg, under ₹150" or "High protein under ₹165"'
             value={buddyQuery}
             onChange={(e) => setBuddyQuery(e.target.value)}
           />
           <select
-            className="buddy-input"
-            style={{ flex: '0 0 132px', minWidth: 120 }}
+            className="buddy-input cd-buddy-select"
             value={buddyDiet}
             onChange={(e) => setBuddyDiet(e.target.value)}
             aria-label="Diet preference"
@@ -427,8 +435,7 @@ export default function CampusDropPage() {
             type="number"
             min={60}
             max={500}
-            className="buddy-input"
-            style={{ flex: '0 0 116px', minWidth: 108 }}
+            className="buddy-input cd-buddy-budget"
             value={buddyBudget}
             onChange={(e) => setBuddyBudget(Number(e.target.value))}
             aria-label="Max all-in budget"
@@ -438,12 +445,13 @@ export default function CampusDropPage() {
           </button>
         </form>
 
-        <div className="city-chips" style={{ marginTop: 12 }}>
+        <div className="city-chips" style={{ marginTop: 10 }}>
           {BUDDY_PROMPTS.map((p) => (
             <button
               key={p}
               type="button"
-              className="buddy-chip"
+              className={`city-chip ${buddyQuery === p ? 'active' : ''}`}
+              style={{ fontSize: 12, padding: '5px 11px' }}
               onClick={() => {
                 setBuddyQuery(p);
                 const m = p.match(/(\d{2,3})/);
@@ -456,9 +464,8 @@ export default function CampusDropPage() {
           ))}
         </div>
 
-        {buddyResult && (
-          <div style={{ marginTop: 14 }}>
-            <div className="buddy-message">{buddyResult.message}</div>
+        {buddyResult && (buddyResult.suggestions?.length > 0 || buddyResult.closestAlternatives?.length > 0) && (
+          <div>
             {buddyResult.suggestions?.length > 0 && (
               <div className="buddy-results">
                 {buddyResult.suggestions.map((s) => (
@@ -468,29 +475,23 @@ export default function CampusDropPage() {
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
                           <span className={`diet-mark ${s.veg ? '' : 'non-veg'}`} />
-                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>
-                            {s.restaurantName}
-                          </span>
+                          <span className="cd-brand-label">{s.restaurantName}</span>
                         </div>
-                        <div style={{ fontWeight: 800, fontSize: 14, lineHeight: 1.25 }}>
-                          {s.name}
-                        </div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginTop: 2 }}>
+                        <div className="cd-pick-name">{s.name}</div>
+                        <div className="cd-pick-price">
                           ₹{s.priceBreakdown.allInTotal} all-in{' '}
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-                            (₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})
-                          </span>
+                          <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
                         </div>
                       </div>
                     </div>
                     <div className="buddy-reason">{s.reason}</div>
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      style={{ width: '100%', padding: '8px 12px', fontSize: 12 }}
+                      className="btn btn-outline btn-sm"
+                      style={{ width: '100%', color: 'var(--veg-ink)', borderColor: 'var(--veg-border)' }}
                       onClick={() => addToSlotCart(s.id, 'budget-buddy')}
                     >
-                      ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
+                      + ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
                     </button>
                   </div>
                 ))}
@@ -510,14 +511,10 @@ export default function CampusDropPage() {
                           <div style={{ fontSize: 10.5, fontWeight: 800, color: '#b45309', marginBottom: 2 }}>
                             +₹{s.overBudgetBy} OVER BUDGET
                           </div>
-                          <div style={{ fontWeight: 800, fontSize: 14, lineHeight: 1.25 }}>
-                            {s.name}
-                          </div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          <div className="cd-pick-name">{s.name}</div>
+                          <div className="cd-pick-price">
                             ₹{s.priceBreakdown.allInTotal} all-in{' '}
-                            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-                              (₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})
-                            </span>
+                            <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
                           </div>
                         </div>
                       </div>
@@ -526,11 +523,11 @@ export default function CampusDropPage() {
                       </div>
                       <button
                         type="button"
-                        className="btn btn-outline"
-                        style={{ width: '100%', padding: '8px 12px', fontSize: 12 }}
+                        className="btn btn-outline btn-sm"
+                        style={{ width: '100%' }}
                         onClick={() => addToSlotCart(s.id, 'budget-buddy')}
                       >
-                        ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
+                        + ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
                       </button>
                     </div>
                   ))}
@@ -541,12 +538,15 @@ export default function CampusDropPage() {
         )}
       </section>
 
-      {/* Main Split Workspace: Tabs + Separate Slot Cart */}
+      {/* Main Split Workspace: Menus + Separate Slot Cart */}
       <div className="campus-layout">
         <div>
           <div className="campus-tabs">
             <button type="button" className={`campus-tab ${activeTab === 'menu' ? 'active' : ''}`} onClick={() => setActiveTab('menu')}>
-              Short Slot Menu <span className="phase-tag">MVP</span>
+              Slot Menu
+            </button>
+            <button type="button" className={`campus-tab ${activeTab === 'live' ? 'active' : ''}`} onClick={() => setActiveTab('live')}>
+              <Radio size={14} /> Live Swiggy {liveConnected && <span className="phase-tag">LIVE</span>}
             </button>
             <button type="button" className={`campus-tab ${activeTab === 'picks' ? 'active' : ''}`} onClick={() => setActiveTab('picks')}>
               <Award size={14} /> Campus Picks <span className="phase-tag">Phase 2</span>
@@ -559,13 +559,13 @@ export default function CampusDropPage() {
             </button>
           </div>
 
-          {/* TAB 1: MVP Short Slot Menus */}
           {activeTab === 'menu' && (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  <strong>6 real partner brands · 24 dishes</strong> — order individually from any kitchen below. Representative campus-slot pricing; use <Link to="/live" style={{ color: 'var(--brand-ink)', fontWeight: 700 }}>/live</Link> for live Swiggy MCP prices.
-                </div>
+              <div className="cd-menu-toolbar">
+                <span>
+                  <strong>6 partner brands · 24 dishes</strong> (representative campus pricing ·{' '}
+                  <Link to="/live" style={{ color: 'var(--brand-ink)', fontWeight: 700 }}>connect Live Swiggy</Link>)
+                </span>
                 <button
                   type="button"
                   className={`filter-chip ${vegOnly ? 'active' : ''}`}
@@ -588,9 +588,7 @@ export default function CampusDropPage() {
                             {partner.name}
                           </h3>
                           {alreadyInDrop && (
-                            <span className="allin-pill" style={{ background: '#dcfce7', color: '#166534' }}>
-                              ✓ Already in drop · No extra detour
-                            </span>
+                            <span className="allin-pill">In this drop</span>
                           )}
                         </div>
                         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
@@ -609,9 +607,7 @@ export default function CampusDropPage() {
                               <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
                               <span className="stock-note">{item.remainingStock} left</span>
                               {item.thermalClass === 'CRISP_SENSITIVE' && (
-                                <span className="tag-mini tag-warn">
-                                  Crisp · Pack Last
-                                </span>
+                                <span className="tag-mini tag-warn">Crisp · Pack Last</span>
                               )}
                               {item.topTags?.map((t) => (
                                 <span key={t} className="tag-mini">{t}</span>
@@ -620,9 +616,7 @@ export default function CampusDropPage() {
                             <h4 className="dish-name" style={{ fontSize: 16 }}>{item.name}</h4>
                             <div className="price-chip-row">
                               <strong style={{ fontSize: 15 }}>₹{item.price}</strong>
-                              <span className="allin-pill">
-                                ₹{item.priceBreakdown.allInTotal} all-in (incl. ₹7 fee + GST)
-                              </span>
+                              <span className="allin-pill">₹{item.priceBreakdown.allInTotal} all-in</span>
                             </div>
                             <p className="dish-desc">{item.description}</p>
                           </div>
@@ -655,14 +649,24 @@ export default function CampusDropPage() {
             </>
           )}
 
-          {/* TAB 2: Phase 2 Campus Picks */}
+          {activeTab === 'live' && (
+            <LiveSwiggyBrowser
+              returnPath="/campus-drop"
+              compact
+              onAddItem={addLiveItemToSlotCart}
+              addLabel="ADD"
+              cartQtyMap={cartQtyMap}
+              onStatusChange={(isConn) => setLiveConnected(isConn)}
+            />
+          )}
+
           {activeTab === 'picks' && (
             <div className="panel">
               <h2 className="panel-title">
                 <Award size={19} color="#fc8019" /> Campus Picks (Verified Order Tags)
               </h2>
               <p className="section-subtitle" style={{ marginBottom: 16 }}>
-                No standalone fake reviews. Short tags below are aggregated only from verified, collected Campus Drop orders.
+                Short tags aggregated strictly from verified, collected Campus Drop orders.
               </p>
               <div style={{ display: 'grid', gap: 14 }}>
                 {picks.map((p) => (
@@ -670,7 +674,7 @@ export default function CampusDropPage() {
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                         <span className={`diet-mark ${p.veg ? '' : 'non-veg'}`} />
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--veg)' }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--veg-ink)' }}>
                           {p.verifiedOrders} verified orders
                         </span>
                       </div>
@@ -680,9 +684,7 @@ export default function CampusDropPage() {
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {p.topTags.map((t) => (
-                          <span key={t.tag} className="tag-mini">
-                            {t.tag} ({t.votes})
-                          </span>
+                          <span key={t.tag} className="tag-mini">{t.tag} ({t.votes})</span>
                         ))}
                       </div>
                     </div>
@@ -698,7 +700,6 @@ export default function CampusDropPage() {
             </div>
           )}
 
-          {/* TAB 3: Phase 2 Menu Vote */}
           {activeTab === 'vote' && (
             <div className="panel">
               <h2 className="panel-title">
@@ -709,8 +710,8 @@ export default function CampusDropPage() {
               </p>
               <div style={{ display: 'grid', gap: 12 }}>
                 {votesData.items.map((item) => (
-                  <div key={item.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div key={item.id} className="ticket-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                         <SafeImage src={item.image} alt={item.name} style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover' }} />
                         <div>
@@ -722,8 +723,7 @@ export default function CampusDropPage() {
                       </div>
                       <button
                         type="button"
-                        className={`btn ${item.hasVoted ? 'btn-primary' : 'btn-outline'}`}
-                        style={{ padding: '7px 14px', fontSize: 12 }}
+                        className={`btn btn-sm ${item.hasVoted ? 'btn-primary' : 'btn-outline'}`}
                         onClick={() => handleVote(item.id)}
                       >
                         <ThumbsUp size={13} /> {item.hasVoted ? 'Voted' : 'Vote'} ({item.votes})
@@ -741,7 +741,6 @@ export default function CampusDropPage() {
             </div>
           )}
 
-          {/* TAB 4: Phase 2 Closing-Time Specials */}
           {activeTab === 'specials' && (
             <div className="panel">
               <h2 className="panel-title">
@@ -754,7 +753,7 @@ export default function CampusDropPage() {
                 {specialsData.specials.map((sp) => {
                   const isBundled = bundledSpecialId === sp.id;
                   return (
-                    <div key={sp.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <div key={sp.id} className="ticket-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flex: 1, minWidth: 220 }}>
                         <SafeImage src={sp.image} alt={sp.name} style={{ width: 68, height: 68, borderRadius: 10, objectFit: 'cover' }} />
                         <div>
@@ -762,7 +761,7 @@ export default function CampusDropPage() {
                           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                             {sp.restaurantName} · {sp.pickupWindow} · {sp.qtyLeft} left
                           </div>
-                          <div style={{ fontSize: 11.5, color: '#065f46', marginTop: 3 }}>
+                          <div style={{ fontSize: 11.5, color: 'var(--veg-ink)', marginTop: 3 }}>
                             <ShieldCheck size={12} style={{ display: 'inline', marginRight: 4 }} />
                             {sp.safetyNote}
                           </div>
@@ -777,13 +776,12 @@ export default function CampusDropPage() {
                         </div>
                         <button
                           type="button"
-                          className={`btn ${isBundled ? 'btn-dark' : 'btn-outline'}`}
-                          style={{ marginTop: 6, padding: '6px 12px', fontSize: 12 }}
+                          className={`btn btn-sm ${isBundled ? 'btn-veg' : 'btn-outline'}`}
+                          style={{ marginTop: 6 }}
                           disabled={activeCart.items.length === 0}
-                          title={activeCart.items.length === 0 ? 'Add a slot meal first (no solo delivery allowed)' : 'Bundle into current drop'}
                           onClick={() => setBundledSpecialId(isBundled ? '' : sp.id)}
                         >
-                          {isBundled ? 'Bundled in Drop ✓' : activeCart.items.length === 0 ? 'Add a drop meal first' : 'Bundle into Drop'}
+                          {isBundled ? 'Bundled ✓' : activeCart.items.length === 0 ? 'Add a drop meal first' : 'Bundle into Drop'}
                         </button>
                       </div>
                     </div>
@@ -797,26 +795,25 @@ export default function CampusDropPage() {
         {/* Sticky Separate Campus Drop Cart */}
         <aside className="slot-cart-sticky">
           <div className="panel" style={{ borderColor: activeCart.items.length > 0 ? 'var(--brand)' : 'var(--border)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h2 className="panel-title" style={{ margin: 0, fontSize: 16 }}>
                 <ShoppingBag size={18} color="#fc8019" /> {activeSlot?.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} Drop Cart
               </h2>
               {activeCart.items.length > 0 && (
-                <button type="button" className="btn btn-ghost" style={{ padding: '4px 8px', fontSize: 12, color: 'var(--non-veg)' }} onClick={clearSlotCart}>
+                <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--non-veg)' }} onClick={clearSlotCart}>
                   Clear
                 </button>
               )}
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-muted)' }}>
-              Separate from regular Swiggy cart · Drop at{' '}
-              <strong>{overview.hostels.find((h) => h.id === selectedHostelId)?.name}</strong>
+              Drops at <strong>{activeHostel?.name}</strong> by <strong>{activeSlot?.dropTime}</strong>
             </p>
 
             {activeCart.items.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '26px 10px', color: 'var(--text-muted)', fontSize: 13 }}>
+              <div style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.5 }}>
                 Your {activeSlot?.mealType === 'LUNCH' ? 'lunch' : 'dinner'} drop cart is empty.
                 <br />
-                Pick any meal or ask <strong>Budget Buddy</strong> above!
+                Add dishes from any kitchen or tap a <strong>Budget Buddy</strong> pick above.
               </div>
             ) : (
               <>
@@ -877,9 +874,9 @@ export default function CampusDropPage() {
                 </div>
 
                 <div className="field" style={{ marginTop: 14, marginBottom: 10 }}>
-                  <label>Prepaid Method (No COD in drops)</label>
+                  <label>Payment (Prepaid for fast gate pickup)</label>
                   <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                    <option value="UPI">UPI (Recommended — fast gate handover)</option>
+                    <option value="UPI">UPI</option>
                     <option value="CARD">Credit / Debit Card</option>
                     <option value="WALLET">Swiggy Money / Wallet</option>
                   </select>
@@ -894,21 +891,18 @@ export default function CampusDropPage() {
                 >
                   {placing ? 'Joining drop...' : `CONFIRM & JOIN DROP · ₹${finalToPay}`}
                 </button>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8, textAlign: 'center' }}>
-                  Prepaid simulated demo · Cut-off {activeSlot?.cutoffTime} · Bag code generated on confirm
-                </div>
               </>
             )}
           </div>
         </aside>
       </div>
 
-      {/* Honest 1-line Phase 3 Roadmap + Privacy Control */}
+      {/* Minimal Footer Strip */}
       <div className="roadmap-strip">
         <span>
-          <strong>Later phases (post-pilot):</strong> Weekly Meal Plans (skip/pause), Squad Dineout/Instamart plans, and optional capped streaks.
+          <strong>Later phases:</strong> Weekly Meal Plans, Squad Dineout/Instamart plans &amp; capped streaks.
         </span>
-        <button type="button" className="btn btn-ghost" style={{ fontSize: 12, color: 'var(--non-veg)', padding: '5px 10px' }} onClick={handleDeletePrivacyData}>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--non-veg)' }} onClick={handleDeletePrivacyData}>
           <Trash2 size={13} /> Delete my Campus Drop data
         </button>
       </div>

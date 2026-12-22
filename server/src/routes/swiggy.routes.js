@@ -2,6 +2,11 @@ const express = require('express');
 const { z } = require('zod');
 const { port, corsOrigins } = require('../config/env');
 const swiggy = require('../services/swiggyMcp');
+const {
+  normalizeAddressesPayload,
+  normalizeMenuPayload,
+  normalizeRestaurantsPayload,
+} = require('../utils/swiggyNormalizer');
 
 const router = express.Router();
 const COOKIE_NAME = 'swiggy_live_sid';
@@ -38,8 +43,9 @@ function requireSwiggySession(req, res, next) {
   return next();
 }
 
-function resolveReturnTo(rawOrigin) {
-  const fallback = `http://localhost:${port}/live`;
+function resolveReturnTo(rawOrigin, rawPath = '/live') {
+  const safePath = rawPath === '/campus-drop' ? '/campus-drop' : '/live';
+  const fallback = `http://localhost:${port}${safePath}`;
   if (!rawOrigin) return fallback;
   try {
     const parsed = new URL(rawOrigin);
@@ -48,7 +54,7 @@ function resolveReturnTo(rawOrigin) {
       parsed.origin === `http://127.0.0.1:${port}` ||
       corsOrigins.includes(parsed.origin)
     ) {
-      return `${parsed.origin}/live`;
+      return `${parsed.origin}${safePath}`;
     }
   } catch {
     // Reject invalid origins safely
@@ -56,17 +62,20 @@ function resolveReturnTo(rawOrigin) {
   return fallback;
 }
 
-function getRedirectUri() {
-  return process.env.SWIGGY_REDIRECT_URI || `http://localhost:${port}/api/swiggy/callback`;
+function getRedirectUri(req) {
+  if (process.env.SWIGGY_REDIRECT_URI) return process.env.SWIGGY_REDIRECT_URI;
+  const host = req?.headers?.host || `localhost:${port}`;
+  const proto = req?.headers?.['x-forwarded-proto'] || 'http';
+  return `${proto}://${host}/api/swiggy/callback`;
 }
 
 router.get('/status', async (req, res) => {
-  const { session } = getSessionFromReq(req);
+  const { sid, session } = getSessionFromReq(req);
   if (!session) {
     return res.json({
       connected: false,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       tools: [],
     });
   }
@@ -75,7 +84,7 @@ router.get('/status', async (req, res) => {
     return res.json({
       connected: true,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       toolsCount: tools.length,
       tools: tools.map((t) => ({
         name: t.name,
@@ -84,10 +93,22 @@ router.get('/status', async (req, res) => {
       })),
     });
   } catch (err) {
+    console.error(`[swiggy/status] sid=${sid ? 'present' : 'none'} err=${err.status || 500} ${err.message}`);
+    // Keep connected=true on 429 rate-limit so user isn't forced back through OTP!
+    if (err.status === 429) {
+      return res.json({
+        connected: true,
+        rateLimited: true,
+        serverUrl: swiggy.SWIGGY_FOOD_URL,
+        redirectUri: getRedirectUri(req),
+        error: err.message,
+        tools: [],
+      });
+    }
     return res.json({
       connected: false,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       error: err.message,
       tools: [],
     });
@@ -96,14 +117,16 @@ router.get('/status', async (req, res) => {
 
 router.get('/connect', async (req, res, next) => {
   try {
-    const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin);
-    const redirectUri = getRedirectUri();
+    const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin, req.query.returnPath);
+    const redirectUri = getRedirectUri(req);
+    console.log(`[swiggy/connect] redirectUri=${redirectUri} returnTo=${returnTo}`);
     const authUrl = await swiggy.buildAuthorizationUrl({ redirectUri, returnTo });
     if (req.query.mode === 'json') {
       return res.json({ authUrl, redirectUri, returnTo });
     }
     return res.redirect(authUrl);
   } catch (err) {
+    console.error(`[swiggy/connect] error=${err.message}`);
     return next(err);
   }
 });
@@ -113,9 +136,11 @@ router.get('/callback', async (req, res) => {
   const fallbackBase = `http://localhost:${port}/live`;
 
   if (error) {
+    console.error(`[swiggy/callback] oauth error=${error} desc=${desc || ''}`);
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent(desc || error)}`);
   }
   if (!code || !state) {
+    console.error('[swiggy/callback] missing code or state');
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent('Missing authorization code.')}`);
   }
 
@@ -124,12 +149,14 @@ router.get('/callback', async (req, res) => {
       code: String(code),
       state: String(state),
     });
+    console.log(`[swiggy/callback] success -> redirecting to ${returnTo}`);
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`
     );
     return res.redirect(`${returnTo}?swiggy=connected`);
   } catch (err) {
+    console.error(`[swiggy/callback] exchange error=${err.message}`);
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent(err.message)}`);
   }
 });
@@ -164,8 +191,11 @@ router.get('/addresses', requireSwiggySession, async (req, res, next) => {
     if (!tool) {
       return res.status(404).json({ error: 'No address tool found on Swiggy MCP server.' });
     }
-    const result = await swiggy.callTool(req.swiggySession, tool.name, {});
-    return res.json({ toolUsed: tool.name, ...result });
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, tool.name, {}, { ttlMs: 300_000, fresh });
+    const addresses = normalizeAddressesPayload(result);
+    console.log(`[swiggy/addresses] tool=${tool.name} parsed=${addresses.length} dataKeys=${result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'}`);
+    return res.json({ toolUsed: tool.name, addresses, ...result });
   } catch (err) {
     return next(err);
   }
@@ -233,11 +263,14 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
       });
     }
 
-    const result = await swiggy.callTool(req.swiggySession, tool.name, args);
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, tool.name, args, { ttlMs: 180_000, fresh });
+    const normalizedRestaurants = normalizeRestaurantsPayload(result);
     return res.json({
       toolUsed: tool.name,
       argsUsed: args,
       schemaProps: Object.keys(schemaProps),
+      restaurants: normalizedRestaurants,
       ...result,
     });
   } catch (err) {
@@ -251,6 +284,7 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
     const restaurantName = String(req.query.restaurantName || '').trim();
     const addressId = String(req.query.addressId || '').trim();
     const query = String(req.query.query || '').trim();
+    const page = Number(req.query.page || 1);
     if (!restaurantId) {
       return res.status(400).json({ error: 'restaurantId is required.' });
     }
@@ -280,16 +314,24 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       address_id: addressId,
       query,
       searchQuery: query,
+      page: page > 1 ? page : undefined,
       pageSize: 100,
       page_size: 100,
       limit: 100,
     });
 
-    const result = await swiggy.callTool(req.swiggySession, menuTool.name, args);
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, menuTool.name, args, { ttlMs: 300_000, fresh });
+    const normalized = normalizeMenuPayload(result);
+
+    // Log safe structural summary (no tokens or PII) to diagnose any field drift instantly
+    const firstCat = result.data?.categories?.[0];
+    const firstItem =
+      firstCat?.items?.[0] || firstCat?.dishes?.[0] || firstCat?.itemCards?.[0] || null;
     console.log(
-      `[swiggy/menu] tool=${menuTool.name} args=${JSON.stringify(args)} dataKeys=${
-        result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'
-      } textLen=${(result.text || '').length}`
+      `[swiggy/menu] rest=${restaurantId} parsedCats=${normalized.categories.length} parsedItems=${normalized.totalItems} hasMore=${normalized.hasMore} catKeys=${
+        firstCat && typeof firstCat === 'object' ? Object.keys(firstCat).join(',') : 'none'
+      } itemKeys=${firstItem && typeof firstItem === 'object' ? Object.keys(firstItem).join(',') : 'none'}`
     );
 
     return res.json({
@@ -297,6 +339,7 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       argsUsed: args,
       schemaProps: Object.keys(schemaProps),
       restaurantName,
+      menu: normalized,
       ...result,
     });
   } catch (err) {

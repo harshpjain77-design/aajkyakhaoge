@@ -61,7 +61,7 @@ const CAMPUS_PARTNERS = [
         thermalClass: 'INSULATED_HOT',
         tags: ['homestyle', 'filling', 'north indian', 'bowl', 'rice'],
         description: 'Classic Haldiram’s Punjabi rajma simmered in spiced tomato gravy with steamed basmati rice.',
-        image: img('photo-1546833998-877b37c2e5c6'),
+        image: img('photo-1585937421612-70a008356fbe'),
       },
       {
         id: 'cd-chole-bhature',
@@ -357,7 +357,7 @@ const CAMPUS_PARTNERS = [
         thermalClass: 'INSULATED_HOT',
         tags: ['chinese', 'noodles', 'spicy', 'combo', 'filling'],
         description: 'Wok-tossed vegetable hakka noodles paired with 4 soft veg Manchurian balls.',
-        image: img('photo-1569718212165-3a8278d5f624'),
+        image: img('photo-1603133872878-684f208fb84b'),
       },
       {
         id: 'cd-moburg',
@@ -438,7 +438,7 @@ const CAMPUS_PARTNERS = [
         thermalClass: 'INSULATED_HOT',
         tags: ['chole', 'north indian', 'filling', 'budget'],
         description: 'Tangy Delhi-style chole served with 2 soft buttered kulchas and green chutney.',
-        image: img('photo-1601050690597-df0568f70950'),
+        image: img('photo-1546833999-b9f581a1996d'),
       },
     ],
   },
@@ -447,7 +447,7 @@ const CAMPUS_PARTNERS = [
 // Phase 2: Weekly Menu Vote candidates (real dishes from partner chains)
 const MENU_VOTE_ITEMS = [
   { id: 'mv-1', name: 'Poha + Jalebi Morning Box', restaurant: "Haldiram's", estPrice: 89, veg: true, cuisine: 'Homestyle', image: img('photo-1606491956689-2ea866880c84'), initialVotes: 38 },
-  { id: 'mv-2', name: 'Kadhi Chawal & Papad Bowl', restaurant: 'Bikanervala', estPrice: 99, veg: true, cuisine: 'North Indian', image: img('photo-1546833998-877b37c2e5c6'), initialVotes: 44 },
+  { id: 'mv-2', name: 'Kadhi Chawal & Papad Bowl', restaurant: 'Bikanervala', estPrice: 99, veg: true, cuisine: 'North Indian', image: img('photo-1585937421612-70a008356fbe'), initialVotes: 44 },
   { id: 'mv-3', name: 'Andhra Chilli Chicken Mini Rice', restaurant: 'Meghana Foods', estPrice: 145, veg: false, cuisine: 'High Protein', image: img('photo-1603894584373-5ac82b2ae398'), initialVotes: 61 },
   { id: 'mv-4', name: 'Ragi Dosa & Peanut Chutney', restaurant: 'MTR (Mavalli Tiffin Rooms)', estPrice: 95, veg: true, cuisine: 'Healthy', image: img('photo-1668236543090-82eba5ee5976'), initialVotes: 29 },
   { id: 'mv-5', name: 'Darjeeling Chicken Fried Rice', restaurant: 'Wow! Momo', estPrice: 120, veg: false, cuisine: 'Chinese', image: img('photo-1603133872878-684f208fb84b'), initialVotes: 52 },
@@ -467,7 +467,7 @@ const CLOSING_SPECIALS = [
     pickupWindow: '9:30 PM – 10:00 PM',
     safetyNote: 'Packed fresh at 8:45 PM · Consume within 2 hrs · Kitchen surplus only',
     fulfillmentModes: ['PICKUP', 'ADD_TO_EXISTING_DROP'],
-    image: img('photo-1546833998-877b37c2e5c6'),
+    image: img('photo-1585937421612-70a008356fbe'),
   },
   {
     id: 'cs-2',
@@ -495,7 +495,7 @@ const CLOSING_SPECIALS = [
     pickupWindow: '9:30 PM – 10:00 PM',
     safetyNote: 'Fresh evening batch · Sealed container · No solo delivery allowed',
     fulfillmentModes: ['PICKUP', 'ADD_TO_EXISTING_DROP'],
-    image: img('photo-1569718212165-3a8278d5f624'),
+    image: img('photo-1603133872878-684f208fb84b'),
   },
 ];
 
