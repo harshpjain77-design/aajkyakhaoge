@@ -5,15 +5,36 @@ import {
   ArrowLeft,
   Bike,
   Check,
+  Clock,
+  Copy,
   FastForward,
   KeyRound,
   MapPin,
   ShieldCheck,
   Tag,
+  WifiOff,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
+
+function BagQrBadge({ code }) {
+  // Deterministic lightweight visual matrix for quick gate scanning (works offline!)
+  const seed = String(code || 'SWG').split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+  const cells = [];
+  for (let r = 0; r < 7; r += 1) {
+    for (let c = 0; c < 7; c += 1) {
+      const corner = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
+      const on = corner || ((seed >> ((r * 7 + c) % 24)) & 1) === 1;
+      if (on) cells.push(<rect key={`${r}-${c}`} x={c * 8 + 4} y={r * 8 + 4} width="6.5" height="6.5" rx="1.2" fill="#1c1e21" />);
+    }
+  }
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" style={{ background: '#fff', borderRadius: 8, border: '1px solid #e5e7eb', flexShrink: 0 }} aria-label="Bag code pattern">
+      {cells}
+    </svg>
+  );
+}
 
 const QUICK_TAGS = [
   'On-time drop',
@@ -40,20 +61,66 @@ export default function CampusOrderPage() {
   const [missedResolution, setMissedResolution] = useState('REDROP_NEXT_SLOT');
   const [missedNote, setMissedNote] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
+  const [offlineCached, setOfflineCached] = useState(false);
+  const [waitSecsLeft, setWaitSecsLeft] = useState(600);
 
   const load = () => {
     apiFetch(`/api/campus/orders/${id}`)
       .then((d) => {
         setOrder(d.order);
         setError('');
+        setOfflineCached(false);
+        try {
+          localStorage.setItem(`swiggy_drop_pass_${id}`, JSON.stringify(d.order));
+        } catch {
+          // ignore storage quota errors
+        }
       })
-      .catch((err) => setError(err.message || 'Order not found.'))
+      .catch((err) => {
+        // Offline dead-zone resilience: fall back to locally cached bag pass!
+        try {
+          const cached = localStorage.getItem(`swiggy_drop_pass_${id}`);
+          if (cached) {
+            setOrder(JSON.parse(cached));
+            setOfflineCached(true);
+            setError('');
+            return;
+          }
+        } catch {
+          // ignore
+        }
+        setError(err.message || 'Order not found.');
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     load();
   }, [id]);
+
+  // Live 10-minute gate wait countdown while status is AT_GATE
+  useEffect(() => {
+    if (order?.status !== 'AT_GATE') return undefined;
+    const startMs = order.atGateAt ? new Date(order.atGateAt).getTime() : Date.now();
+    const tick = () => {
+      const elapsed = Math.floor((Date.now() - startMs) / 1000);
+      setWaitSecsLeft(Math.max(0, (order.gateWaitSeconds || 600) - elapsed));
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [order?.status, order?.atGateAt, order?.gateWaitSeconds]);
+
+  const copyProxyPass = async () => {
+    if (!order) return;
+    const text = `Hey! Can you grab my Swiggy Campus Drop?\nGate: ${order.hostel.name} (${order.hostel.dropRack || 'Main Gate Desk'})\nOrder: ${order.id}\nFriend Proxy PIN: ${order.proxyPin || order.bagCode}\nSeal ID: ${order.sealId || 'Verified'}`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // ignore
+    }
+    toast('Proxy pickup pass copied! Share with your roommate.', 'success');
+  };
 
   const handleAdvance = async () => {
     try {
@@ -190,26 +257,56 @@ export default function CampusOrderPage() {
 
       <div className="checkout-grid" style={{ gridTemplateColumns: '1.15fr 0.85fr' }}>
         <div>
-          {/* Sealed Bag Code Pass */}
+          {/* Sealed Bag Code Pass (Offline-cached for hostel basement dead zones!) */}
           <div className="bag-pass">
-            <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#9a3412' }}>
-              <ShieldCheck size={14} style={{ display: 'inline', marginRight: 5 }} />
-              Sealed Bag Handover Code
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <BagQrBadge code={order.bagCode} />
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#9a3412' }}>
+                  <ShieldCheck size={13} style={{ display: 'inline', marginRight: 4 }} />
+                  Sealed Bag Pass · {order.sealId || 'Tamper-Sealed'}
+                </div>
+                <div className="bag-code" style={{ margin: '2px 0' }}>{order.bagCode}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <strong>{order.hostel.dropRack || order.hostel.name}</strong>
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#065f46', background: '#ecfdf5', padding: '2px 8px', borderRadius: 999 }}>
+                    {offlineCached ? <><WifiOff size={10} style={{ display: 'inline', marginRight: 3 }} />Showing offline pass</> : '✓ Offline-ready cached'}
+                  </span>
+                  {order.proxyPin && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '3px 9px', fontSize: 11 }}
+                      onClick={copyProxyPass}
+                    >
+                      <Copy size={11} /> Friend Proxy PIN: {order.proxyPin}
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="bag-code">{order.bagCode}</div>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Show this code to the rider at <strong>{order.hostel.name}</strong> to collect your sealed bag.
-            </p>
+            {order.packingNote && (
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--brand-border)', fontSize: 12, color: '#92400e', fontWeight: 600 }}>
+                Thermal Check: {order.packingNote}
+              </div>
+            )}
           </div>
 
-          {/* Bag Code Handover Form */}
+          {/* Bag Code Handover Form + Live 10:00 Gate Countdown */}
           {order.canHandover && (
             <div className="panel" style={{ borderColor: '#1ba672', background: '#f0fdf8' }}>
-              <h2 className="panel-title">
-                <KeyRound size={19} color="#1ba672" /> Verify Gate Handover
-              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                <h2 className="panel-title" style={{ margin: 0 }}>
+                  <KeyRound size={19} color="#1ba672" /> Verify Gate Handover
+                </h2>
+                <span className="status-pill" style={{ background: waitSecsLeft < 120 ? '#fff1f2' : '#dcfce7', color: waitSecsLeft < 120 ? '#be123c' : '#166534' }}>
+                  <Clock size={12} /> Gate wait: {String(Math.floor(waitSecsLeft / 60)).padStart(2, '0')}:{String(waitSecsLeft % 60).padStart(2, '0')} left
+                </span>
+              </div>
               <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
-                Enter the sealed bag code above (<code>{order.bagCode}</code>) to confirm pickup.
+                Enter sealed bag code (<code>{order.bagCode}</code>) or roommate Proxy PIN (<code>{order.proxyPin || order.bagCode}</code>).
               </p>
               {handoverError && <div className="error-banner">{handoverError}</div>}
               <form onSubmit={handleHandover} style={{ display: 'flex', gap: 10 }}>

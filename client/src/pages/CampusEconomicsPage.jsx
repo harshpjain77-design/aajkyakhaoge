@@ -5,6 +5,7 @@ import { apiFetch } from '../api/client';
 
 export default function CampusEconomicsPage() {
   const [data, setData] = useState(null);
+  const [ops, setOps] = useState(null);
   const [mealPrice, setMealPrice] = useState(120);
   const [commissionPct, setCommissionPct] = useState(20);
   const [studentFee, setStudentFee] = useState(7);
@@ -16,6 +17,9 @@ export default function CampusEconomicsPage() {
   useEffect(() => {
     apiFetch('/api/campus/economics')
       .then((d) => setData(d))
+      .catch(() => {});
+    apiFetch('/api/campus/ops')
+      .then((o) => setOps(o))
       .catch(() => {});
   }, []);
 
@@ -240,6 +244,106 @@ export default function CampusEconomicsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Ops Engine: Kitchen Staggered Tickets + Auto-Split Trips */}
+      {ops && (
+        <>
+          <div className="panel">
+            <h2 className="panel-title">Auto-Split Rider Trip Manifests (Max {ops.maxBagsPerTrip} Bags / Trip)</h2>
+            <p className="section-subtitle" style={{ marginBottom: 12 }}>
+              Orders are clustered by hostel gate proximity and automatically split above {ops.maxBagsPerTrip} bags to protect transit time and thermal quality.
+            </p>
+            <table className="econ-table">
+              <thead>
+                <tr>
+                  <th>Trip</th>
+                  <th>Cluster</th>
+                  <th>Bags</th>
+                  <th>Route Sequence (Pickups → Gates)</th>
+                  <th>Est. Transit</th>
+                  <th>Thermal Risk</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ops.trips.map((t) => (
+                  <tr key={t.tripId}>
+                    <td><strong>{t.tripId}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.slotLabel}</div></td>
+                    <td>{t.cluster}</td>
+                    <td><strong>{t.bagCount}/{t.maxBags}</strong></td>
+                    <td style={{ fontSize: 12.5 }}>
+                      {t.pickupSequence.join(' + ')} → <strong>{t.dropSequence.join(' → ')}</strong>
+                    </td>
+                    <td>~{t.estTransitMins} mins</td>
+                    <td>
+                      <span className={`status-pill ${t.thermalRisk === 'THERMAL_SAFE' ? 'DELIVERED' : t.thermalRisk === 'SPLIT_RECOMMENDED' ? 'CANCELLED' : ''}`}>
+                        {t.thermalRisk.replaceAll('_', ' ')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="panel">
+            <h2 className="panel-title">Consolidated Kitchen Batch Tickets (Staggered Prep Timing)</h2>
+            <p className="section-subtitle" style={{ marginBottom: 14 }}>
+              Slow kitchens start earlier so every bag lands hot together at dispatch. Crisp-sensitive dishes (dosa/rolls) are flagged <strong>Pack Last</strong>.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+              {ops.kitchenTickets.map((kt) => (
+                <div key={`${kt.slotId}-${kt.partnerId}`} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, background: '#fafafa' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                    <div>
+                      <strong style={{ fontSize: 14 }}>{kt.restaurantName}</strong>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{kt.slotLabel} · Prep {kt.prepLeadMins}m</div>
+                    </div>
+                    <span className="status-pill" style={{ background: '#1c1e21', color: '#fff' }}>
+                      {kt.totalUnits} units
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, fontSize: 12, marginBottom: 10, color: '#065f46', fontWeight: 700 }}>
+                    <span>Start: {kt.startCookingAt}</span>
+                    <span>Pack by: {kt.packBy}</span>
+                  </div>
+                  <div style={{ display: 'grid', gap: 5, fontSize: 12.5 }}>
+                    {kt.items.map((it) => (
+                      <div key={it.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                        <span>{it.quantity} × {it.name}</span>
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: it.thermalClass === 'CRISP_SENSITIVE' ? '#92400e' : '#535665' }}>
+                          {it.thermalClass === 'CRISP_SENSITIVE' ? 'PACK LAST' : 'HOT HOLD'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel">
+            <h2 className="panel-title">Research-Backed Hostel Drop Failure Modes &amp; Mitigations</h2>
+            <table className="econ-table">
+              <thead>
+                <tr>
+                  <th>Real-World Failure Mode</th>
+                  <th>Engineering / Ops Fix</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ops.mitigations.map((m) => (
+                  <tr key={m.failureMode}>
+                    <td><strong>{m.failureMode}</strong></td>
+                    <td>{m.solution}</td>
+                    <td style={{ color: 'var(--veg)', fontWeight: 700 }}>{m.impact}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {/* Pilot Targets + Cut From MVP */}

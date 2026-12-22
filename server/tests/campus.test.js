@@ -179,3 +179,40 @@ test('full Campus Drop lifecycle: verify, separate slot cart, bag code handover,
   const ordersAfter = await api('/api/campus/orders');
   assert.equal(ordersAfter.data.orders.length, 0);
 });
+
+test('spatial-temporal batch planner auto-splits trips, staggers kitchen prep, and flags crisp items', async () => {
+  const { buildBatchPlan } = require('../src/utils/batchPlanner');
+  const { SLOTS: s, HOSTELS: h, CAMPUS_PARTNERS: p } = require('../src/data/campusSeed');
+
+  // 14 bags in one cluster must auto-split into 2 trips (max 10 bags/trip)
+  const plan = buildBatchPlan({
+    slots: [s[1]],
+    hostels: h,
+    partners: p,
+    seedBatches: [
+      { id: 't1', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-annapurna', orderCount: 7 },
+      { id: 't2', slotId: 'dinner-2030', hostelId: 'hostel-b', restaurantId: 'cp-madras-campus', orderCount: 7 },
+    ],
+    liveOrders: [],
+    maxBagsPerTrip: 10,
+  });
+
+  assert.equal(plan.trips.length, 2);
+  assert.equal(plan.trips[0].bagCount, 10);
+  assert.equal(plan.trips[1].bagCount, 4);
+  assert.equal(plan.slotClusterSummary[0].splitRequired, true);
+
+  // Kitchen tickets sorted slowest prepLeadMins first so food finishes together
+  assert.ok(plan.kitchenTickets.length === 2);
+  assert.ok(plan.kitchenTickets[0].prepLeadMins >= plan.kitchenTickets[1].prepLeadMins);
+
+  // Dosa ticket must flag CRISP_SENSITIVE
+  const dakshin = plan.kitchenTickets.find((k) => k.partnerId === 'cp-madras-campus');
+  assert.equal(dakshin.hasCrispSensitive, true);
+
+  // Ops endpoint returns mitigations & live batch tickets
+  const ops = await api('/api/campus/ops');
+  assert.equal(ops.status, 200);
+  assert.ok(ops.data.trips.length >= 1);
+  assert.ok(ops.data.mitigations.length >= 4);
+});

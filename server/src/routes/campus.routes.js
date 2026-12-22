@@ -18,6 +18,7 @@ const {
   calculateContributionModel,
 } = require('../utils/campusBilling');
 const { recommendBudgetMeals } = require('../utils/budgetBuddy');
+const { buildBatchPlan, HOSTEL_DROP_MITIGATIONS } = require('../utils/batchPlanner');
 
 const router = express.Router();
 
@@ -98,6 +99,14 @@ function generateBagCode() {
   return `${l1}${d1}-${l2}${d2}`;
 }
 
+function generateSealId() {
+  return `TS-${crypto.randomInt(10000, 99999)}`;
+}
+
+function generateProxyPin() {
+  return String(crypto.randomInt(1000, 9999));
+}
+
 function decorateOrder(order) {
   if (!order) return null;
   const stateIdx = FORWARD_STATES.indexOf(order.status);
@@ -110,18 +119,38 @@ function decorateOrder(order) {
     canAdvance: FORWARD_STATES.includes(order.status) && order.status !== 'AT_GATE',
     canHandover: order.status === 'AT_GATE',
     canRate: order.status === 'COLLECTED' && !order.rating,
+    gateWaitSeconds: 600,
   };
 }
 
-// 1. Overview (slots, hostels, menus, student verification status, live counts)
+// 1. Overview (slots, hostels, menus, student verification status, live counts, cluster density)
 router.get('/overview', (req, res) => {
   const campus = store.getData().campus;
   const student = campus.students[req.guestId] || { verified: false, hostelId: HOSTELS[0].id };
   const slots = SLOTS.map(getSlotStatus);
   const allItems = getAllCampusItems();
+  const batchPlan = buildBatchPlan({
+    slots: SLOTS,
+    hostels: HOSTELS,
+    partners: CAMPUS_PARTNERS,
+    seedBatches: campus.seedBatches,
+    liveOrders: campus.campusOrders,
+  });
+
+  const hotKitchensBySlot = {};
+  for (const s of SLOTS) {
+    hotKitchensBySlot[s.id] = [
+      ...new Set(
+        batchPlan.slotClusterSummary
+          .filter((c) => c.slotId === s.id)
+          .flatMap((c) => c.hotKitchenIds)
+      ),
+    ];
+  }
 
   const partners = CAMPUS_PARTNERS.map((partner) => ({
     ...partner,
+    alreadyInSlotIds: SLOTS.filter((s) => hotKitchensBySlot[s.id].includes(partner.id)).map((s) => s.id),
     items: partner.items.map((item) => {
       const remainingStock =
         campus.stockOverrides[item.id] !== undefined ? campus.stockOverrides[item.id] : item.stock;
@@ -135,6 +164,7 @@ router.get('/overview', (req, res) => {
         partnerId: partner.id,
         restaurantName: partner.name,
         onTimeRate: partner.onTimeRate,
+        thermalClass: item.thermalClass || 'INSULATED_HOT',
         remainingStock,
         priceBreakdown: computeAllInItemPrice(item.price),
         verifiedOrdersCount: ratingMeta.count,
@@ -150,6 +180,7 @@ router.get('/overview', (req, res) => {
     partners,
     quickRatingTags: QUICK_RATING_TAGS,
     totalMenuItems: allItems.length,
+    clusterSummary: batchPlan.slotClusterSummary,
     carts: {
       'lunch-1230': serializeSlotCart(req.guestId, 'lunch-1230'),
       'dinner-2030': serializeSlotCart(req.guestId, 'dinner-2030'),
@@ -386,8 +417,11 @@ router.post('/orders', (req, res, next) => {
 
     const bill = calculateSlotBill(orderItems, slot);
     const bagCode = generateBagCode();
+    const sealId = generateSealId();
+    const proxyPin = generateProxyPin();
     const orderId = `DROP-${crypto.randomInt(100000, 999999)}`;
     const partnerNames = [...new Set(orderItems.map((i) => i.restaurantName))];
+    const hasCrispItem = orderItems.some((i) => /dosa|roll|fries|vada|samosa/i.test(i.name));
 
     const order = {
       id: orderId,
@@ -396,16 +430,28 @@ router.post('/orders', (req, res, next) => {
       slotLabel: slot.label,
       cutoffTime: slot.cutoffTime,
       dropTime: slot.dropTime,
-      hostel: { id: hostel.id, name: hostel.name, cluster: hostel.cluster },
+      hostel: {
+        id: hostel.id,
+        name: hostel.name,
+        cluster: hostel.cluster,
+        dropRack: hostel.dropRack,
+      },
       bagCode,
+      sealId,
+      proxyPin,
+      packingNote: hasCrispItem
+        ? 'Contains crisp-sensitive item: packed last in vented foil sleeve.'
+        : 'All hot-hold items packed in sealed insulated sleeve.',
       status: 'ORDER_PLACED',
       items: orderItems,
       restaurants: partnerNames,
       bill,
       paymentMethod: parsed.paymentMethod,
       paymentStatus: 'DEMO_PREPAID',
-      rider: { name: 'Arjun Nair', vehicle: 'KA 01 EV 7742', gatePoint: hostel.name },
+      rider: { name: 'Arjun Nair', vehicle: 'KA 01 EV 7742', gatePoint: hostel.dropRack || hostel.name },
       createdAt: new Date().toISOString(),
+      atGateAt: null,
+      collectedBy: null,
       rating: null,
       supportTicket: null,
     };
@@ -452,13 +498,17 @@ router.post('/orders/:id/advance', (req, res) => {
     return res.status(400).json({ error: `Cannot advance order from status ${order.status}.` });
   }
   order.status = FORWARD_STATES[idx + 1];
+  if (order.status === 'AT_GATE' && !order.atGateAt) {
+    order.atGateAt = new Date().toISOString();
+  }
   store.persist();
   return res.json({ order: decorateOrder(order) });
 });
 
-// Gate Handover: verify exact sealed bag code before marking COLLECTED
+// Gate Handover: verify exact sealed bag code OR friend's 4-digit Proxy Pickup PIN
 const handoverSchema = z.object({
   bagCode: z.string().trim().min(2),
+  mode: z.enum(['SELF', 'PROXY']).optional().default('SELF'),
 });
 
 router.post('/orders/:id/handover', (req, res, next) => {
@@ -472,16 +522,39 @@ router.post('/orders/:id/handover', (req, res, next) => {
     if (order.status !== 'AT_GATE') {
       return res.status(400).json({ error: 'Order must be at the hostel gate for bag code handover.' });
     }
-    if (parsed.bagCode.toUpperCase() !== order.bagCode.toUpperCase()) {
-      return res.status(400).json({ error: `Bag code mismatch. Expected sealed code printed on your pass (${order.bagCode}).` });
+    const entered = parsed.bagCode.toUpperCase();
+    const validSelf = entered === order.bagCode.toUpperCase();
+    const validProxy = order.proxyPin && entered === String(order.proxyPin);
+
+    if (!validSelf && !validProxy) {
+      return res.status(400).json({
+        error: `Code mismatch. Enter your sealed bag code (${order.bagCode}) or roommate proxy PIN.`,
+      });
     }
     order.status = 'COLLECTED';
     order.collectedAt = new Date().toISOString();
+    order.collectedBy = validProxy && !validSelf ? 'FRIEND_PROXY' : 'STUDENT';
     store.persist();
     return res.json({ order: decorateOrder(order) });
   } catch (err) {
     return next(err);
   }
+});
+
+// Operations & Spatial-Temporal Batch Planner (Kitchen tickets, auto-split trips, thermal risk)
+router.get('/ops', (_req, res) => {
+  const campus = store.getData().campus;
+  const plan = buildBatchPlan({
+    slots: SLOTS,
+    hostels: HOSTELS,
+    partners: CAMPUS_PARTNERS,
+    seedBatches: campus.seedBatches,
+    liveOrders: campus.campusOrders,
+  });
+  res.json({
+    ...plan,
+    mitigations: HOSTEL_DROP_MITIGATIONS,
+  });
 });
 
 // Missed-Pickup Flow: 10-min gate wait elapsed -> support / re-drop / refund ticket

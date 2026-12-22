@@ -1,10 +1,10 @@
 const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
 
 const HOSTELS = [
-  { id: 'hostel-a', name: 'Hostel A — Main Gate', cluster: 'North Cluster', walkTime: '1 min', activeStudents: 420 },
-  { id: 'hostel-b', name: 'Hostel B — Tech Block Gate', cluster: 'North Cluster', walkTime: '2 min', activeStudents: 380 },
-  { id: 'girls-2', name: 'Girls Hostel — Gate 2', cluster: 'East Cluster', walkTime: '1 min', activeStudents: 310 },
-  { id: 'pg-c', name: 'PG Cluster — Block C Arch', cluster: 'South Cluster', walkTime: '2 min', activeStudents: 240 },
+  { id: 'hostel-a', name: 'Hostel A — Main Gate', cluster: 'North Cluster', dropRack: 'Rack A · North Gate Desk', walkTime: '1 min', activeStudents: 420 },
+  { id: 'hostel-b', name: 'Hostel B — Tech Block Gate', cluster: 'North Cluster', dropRack: 'Rack B · Tech Gate Desk', walkTime: '2 min', activeStudents: 380 },
+  { id: 'girls-2', name: 'Girls Hostel — Gate 2', cluster: 'East Cluster', dropRack: 'Rack C · East Gate Desk', walkTime: '1 min', activeStudents: 310 },
+  { id: 'pg-c', name: 'PG Cluster — Block C Arch', cluster: 'South Cluster', dropRack: 'Rack D · South Arch Shelf', walkTime: '2 min', activeStudents: 240 },
 ];
 
 const SLOTS = [
@@ -121,6 +121,7 @@ const CAMPUS_PARTNERS = [
         protein: 'Medium',
         spice: 'Medium',
         stock: 30,
+        thermalClass: 'CRISP_SENSITIVE',
         tags: ['south indian', 'dosa', 'crispy', 'light', 'budget', 'tiffin'],
         description: 'Golden crisp dosa packed with potato palya, hot drumstick sambar, and coconut chutney.',
         image: img('photo-1668236543090-82eba5ee5976'),
@@ -234,6 +235,7 @@ const CAMPUS_PARTNERS = [
         protein: 'Medium',
         spice: 'Medium',
         stock: 30,
+        thermalClass: 'CRISP_SENSITIVE',
         tags: ['roll', 'wrap', 'paneer', 'quick', 'snack', 'budget'],
         description: 'Smoky paneer tikka, crunchy onions, and mint chutney wrapped in a flaky lachha paratha.',
         image: img('photo-1626700051175-6818013e1d4f'),
@@ -247,6 +249,7 @@ const CAMPUS_PARTNERS = [
         protein: 'High',
         spice: 'Spicy',
         stock: 22,
+        thermalClass: 'CRISP_SENSITIVE',
         tags: ['roll', 'wrap', 'chicken', 'protein', 'spicy', 'non-veg'],
         description: 'Juicy grilled chicken tikka tucked with crisp slaw and tangy garlic mayo inside paratha.',
         image: img('photo-1626700051175-6818013e1d4f'),

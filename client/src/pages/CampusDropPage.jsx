@@ -352,6 +352,48 @@ export default function CampusDropPage() {
         })}
       </div>
 
+      {/* Live Cluster Consolidation Strip (Zero-discount density nudge!) */}
+      {(overview.clusterSummary || []).filter((c) => c.slotId === selectedSlotId).length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 22,
+          }}
+        >
+          {overview.clusterSummary
+            .filter((c) => c.slotId === selectedSlotId)
+            .map((c) => (
+              <div
+                key={`${c.slotId}-${c.cluster}`}
+                style={{
+                  flex: '1 1 260px',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: '10px 14px',
+                  background: '#fff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  fontSize: 12.5,
+                }}
+              >
+                <div>
+                  <strong>{c.cluster}</strong> · {c.totalOrders} orders ({c.tripCount} {c.tripCount === 1 ? 'trip' : 'auto-split trips'})
+                  <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
+                    {c.splitRequired ? 'Auto-split > 10 bags for thermal safety' : 'Grouped on 1 rider trip for low ₹7 fee'}
+                  </div>
+                </div>
+                <span className={`status-pill ${c.status === 'LAUNCH_GATE_MET' ? 'DELIVERED' : ''}`}>
+                  ₹{c.contributionPerOrder}/ord
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
+
       {/* Budget Buddy AI Assistant (4-step deterministic logic; confirm before adding) */}
       <section className="buddy-card">
         <div className="buddy-head">
@@ -509,14 +551,22 @@ export default function CampusDropPage() {
               {overview.partners.map((partner) => {
                 const items = vegOnly ? partner.items.filter((i) => i.veg) : partner.items;
                 if (items.length === 0) return null;
+                const alreadyInDrop = (partner.alreadyInSlotIds || []).includes(selectedSlotId);
                 return (
                   <div key={partner.id} className="partner-card">
                     <div className="partner-head">
                       <div>
-                        <h3 style={{ margin: '0 0 3px', fontSize: 18, fontWeight: 800 }}>
-                          {partner.name}
-                        </h3>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+                            {partner.name}
+                          </h3>
+                          {alreadyInDrop && (
+                            <span className="allin-pill" style={{ background: '#dcfce7', color: '#166534' }}>
+                              ✓ Already in drop · No extra detour
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 3 }}>
                           {partner.cuisine} · {partner.area} · Prep {partner.prepLeadMins} mins
                         </div>
                       </div>
@@ -528,9 +578,14 @@ export default function CampusDropPage() {
                       return (
                         <div key={item.id} className="campus-dish">
                           <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
                               <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
                               <span className="stock-note">{item.remainingStock} left</span>
+                              {item.thermalClass === 'CRISP_SENSITIVE' && (
+                                <span className="tag-mini" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                  Crisp · Pack Last
+                                </span>
+                              )}
                               {item.topTags?.map((t) => (
                                 <span key={t} className="tag-mini">{t}</span>
                               ))}
