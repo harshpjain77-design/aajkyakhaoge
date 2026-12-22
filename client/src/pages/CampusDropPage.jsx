@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   BarChart3,
@@ -21,6 +21,7 @@ import {
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
+import LiveSwiggyBrowser from '../components/LiveSwiggyBrowser';
 
 const BUDDY_PROMPTS = [
   'Veg, under ₹150',
@@ -32,12 +33,28 @@ const BUDDY_PROMPTS = [
 export default function CampusDropPage() {
   const { toast } = useApp();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedSlotId, setSelectedSlotId] = useState('dinner-2030');
   const [selectedHostelId, setSelectedHostelId] = useState('hostel-a');
-  const [activeTab, setActiveTab] = useState('menu'); // menu | picks | vote | specials
+  const [activeTab, setActiveTab] = useState('menu'); // menu | live | picks | vote | specials
+  const [liveConnected, setLiveConnected] = useState(false);
+
+  // Auto-open the Live Swiggy tab right inside Campus Drop when returning from OAuth!
+  useEffect(() => {
+    const flag = searchParams.get('swiggy');
+    if (flag === 'connected') {
+      setActiveTab('live');
+      setLiveConnected(true);
+      toast('Live Swiggy connected! Browse real nearby restaurants inside Campus Drop.', 'success');
+      setSearchParams({}, { replace: true });
+    } else if (flag === 'error') {
+      toast(searchParams.get('message') || 'Could not connect Live Swiggy.', 'error');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams, toast]);
 
   // Verify student modal
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -146,6 +163,33 @@ export default function CampusDropPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedSlotId]);
+
+  const addLiveItemToSlotCart = async (restaurant, item) => {
+    try {
+      const updated = await apiFetch('/api/campus/cart/live-item', {
+        method: 'POST',
+        body: {
+          slotId: selectedSlotId,
+          hostelId: selectedHostelId,
+          itemId: String(item.id),
+          partnerId: `live-${restaurant.id}`,
+          restaurantName: restaurant.name,
+          name: item.name,
+          price: item.price,
+          veg: item.veg,
+          image: item.image || restaurant.image || '',
+          quantity: 1,
+        },
+      });
+      setOverview((prev) => ({
+        ...prev,
+        carts: { ...prev.carts, [selectedSlotId]: updated },
+      }));
+      toast(`Added "${item.name}" to ${activeSlot?.mealType === 'LUNCH' ? 'Lunch' : 'Dinner'} Drop`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
 
   const addToSlotCart = async (itemId) => {
     try {
@@ -282,9 +326,14 @@ export default function CampusDropPage() {
           <Link to="/campus-drop/orders" className="btn btn-outline btn-sm">
             <Package size={15} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
           </Link>
-          <Link to="/live" className="btn btn-ghost btn-sm" title="Browse live Swiggy MCP restaurants">
-            <Radio size={15} color="#1ba672" /> Live Mode
-          </Link>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'live' ? 'btn-veg' : 'btn-outline'}`}
+            onClick={() => setActiveTab('live')}
+          >
+            <Radio size={15} color={activeTab === 'live' ? '#fff' : '#1ba672'} />
+            {liveConnected ? 'Live Swiggy (On)' : 'Live Mode'}
+          </button>
           <Link to="/campus-drop/economics" className="btn btn-ghost btn-sm" title="PM Unit Economics & Ops">
             <BarChart3 size={15} /> Economics
           </Link>
@@ -449,6 +498,9 @@ export default function CampusDropPage() {
             <button type="button" className={`campus-tab ${activeTab === 'menu' ? 'active' : ''}`} onClick={() => setActiveTab('menu')}>
               Slot Menu
             </button>
+            <button type="button" className={`campus-tab ${activeTab === 'live' ? 'active' : ''}`} onClick={() => setActiveTab('live')}>
+              <Radio size={14} /> Live Swiggy {liveConnected && <span className="phase-tag">LIVE</span>}
+            </button>
             <button type="button" className={`campus-tab ${activeTab === 'picks' ? 'active' : ''}`} onClick={() => setActiveTab('picks')}>
               <Award size={14} /> Campus Picks <span className="phase-tag">Phase 2</span>
             </button>
@@ -548,6 +600,17 @@ export default function CampusDropPage() {
                 );
               })}
             </>
+          )}
+
+          {activeTab === 'live' && (
+            <LiveSwiggyBrowser
+              returnPath="/campus-drop"
+              compact
+              onAddItem={addLiveItemToSlotCart}
+              addLabel="ADD"
+              cartQtyMap={cartQtyMap}
+              onStatusChange={(isConn) => setLiveConnected(isConn)}
+            />
           )}
 
           {activeTab === 'picks' && (

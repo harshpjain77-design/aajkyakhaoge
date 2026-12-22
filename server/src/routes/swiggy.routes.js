@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const { port, corsOrigins } = require('../config/env');
 const swiggy = require('../services/swiggyMcp');
+const { normalizeMenuPayload, normalizeRestaurantsPayload } = require('../utils/swiggyNormalizer');
 
 const router = express.Router();
 const COOKIE_NAME = 'swiggy_live_sid';
@@ -38,8 +39,9 @@ function requireSwiggySession(req, res, next) {
   return next();
 }
 
-function resolveReturnTo(rawOrigin) {
-  const fallback = `http://localhost:${port}/live`;
+function resolveReturnTo(rawOrigin, rawPath = '/live') {
+  const safePath = rawPath === '/campus-drop' ? '/campus-drop' : '/live';
+  const fallback = `http://localhost:${port}${safePath}`;
   if (!rawOrigin) return fallback;
   try {
     const parsed = new URL(rawOrigin);
@@ -48,7 +50,7 @@ function resolveReturnTo(rawOrigin) {
       parsed.origin === `http://127.0.0.1:${port}` ||
       corsOrigins.includes(parsed.origin)
     ) {
-      return `${parsed.origin}/live`;
+      return `${parsed.origin}${safePath}`;
     }
   } catch {
     // Reject invalid origins safely
@@ -96,7 +98,7 @@ router.get('/status', async (req, res) => {
 
 router.get('/connect', async (req, res, next) => {
   try {
-    const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin);
+    const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin, req.query.returnPath);
     const redirectUri = getRedirectUri();
     const authUrl = await swiggy.buildAuthorizationUrl({ redirectUri, returnTo });
     if (req.query.mode === 'json') {
@@ -234,10 +236,12 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
     }
 
     const result = await swiggy.callTool(req.swiggySession, tool.name, args);
+    const normalizedRestaurants = normalizeRestaurantsPayload(result);
     return res.json({
       toolUsed: tool.name,
       argsUsed: args,
       schemaProps: Object.keys(schemaProps),
+      restaurants: normalizedRestaurants,
       ...result,
     });
   } catch (err) {
@@ -251,6 +255,7 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
     const restaurantName = String(req.query.restaurantName || '').trim();
     const addressId = String(req.query.addressId || '').trim();
     const query = String(req.query.query || '').trim();
+    const page = Number(req.query.page || 1);
     if (!restaurantId) {
       return res.status(400).json({ error: 'restaurantId is required.' });
     }
@@ -280,16 +285,23 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       address_id: addressId,
       query,
       searchQuery: query,
+      page: page > 1 ? page : undefined,
       pageSize: 100,
       page_size: 100,
       limit: 100,
     });
 
     const result = await swiggy.callTool(req.swiggySession, menuTool.name, args);
+    const normalized = normalizeMenuPayload(result);
+
+    // Log safe structural summary (no tokens or PII) to diagnose any field drift instantly
+    const firstCat = result.data?.categories?.[0];
+    const firstItem =
+      firstCat?.items?.[0] || firstCat?.dishes?.[0] || firstCat?.itemCards?.[0] || null;
     console.log(
-      `[swiggy/menu] tool=${menuTool.name} args=${JSON.stringify(args)} dataKeys=${
-        result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'
-      } textLen=${(result.text || '').length}`
+      `[swiggy/menu] rest=${restaurantId} parsedCats=${normalized.categories.length} parsedItems=${normalized.totalItems} hasMore=${normalized.hasMore} catKeys=${
+        firstCat && typeof firstCat === 'object' ? Object.keys(firstCat).join(',') : 'none'
+      } itemKeys=${firstItem && typeof firstItem === 'object' ? Object.keys(firstItem).join(',') : 'none'}`
     );
 
     return res.json({
@@ -297,6 +309,7 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       argsUsed: args,
       schemaProps: Object.keys(schemaProps),
       restaurantName,
+      menu: normalized,
       ...result,
     });
   } catch (err) {

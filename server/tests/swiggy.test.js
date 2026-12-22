@@ -73,10 +73,52 @@ test('findTool & mapArgsToSchema map live schemas defensively', () => {
   assert.deepEqual(args, { address_id: 'a1', query: 'dosa' });
 });
 
-test('resolveReturnTo blocks open redirects to untrusted origins', () => {
+test('resolveReturnTo blocks open redirects and supports /campus-drop', () => {
   assert.equal(resolveReturnTo('https://evil.example.com'), 'http://localhost:5000/live');
   assert.equal(resolveReturnTo('http://localhost:5173'), 'http://localhost:5173/live');
-  assert.equal(resolveReturnTo('http://localhost:5000'), 'http://localhost:5000/live');
+  assert.equal(resolveReturnTo('http://localhost:5000', '/campus-drop'), 'http://localhost:5000/campus-drop');
+  assert.equal(resolveReturnTo('http://localhost:5000', '/evil'), 'http://localhost:5000/live');
+});
+
+test('swiggyNormalizer parses live MCP restaurant & categorized menu shapes cleanly', () => {
+  const { normalizeMenuPayload, normalizeRestaurantsPayload } = require('../src/utils/swiggyNormalizer');
+
+  const menuRes = normalizeMenuPayload({
+    data: {
+      restaurant: { id: '815277', name: 'Meghana Foods' },
+      categories: [
+        {
+          name: 'Recommended',
+          items: [
+            { id: 'm1', name: 'Boneless Chicken Biryani', price: 32500, isVeg: 0, description: 'Signature biryani' },
+            { id: 'm2', name: 'Paneer Biryani', price_in_rupees: 280, veg: true },
+          ],
+        },
+      ],
+      totalCategories: 5,
+      page: 1,
+      pageSize: 100,
+      hasMore: true,
+    },
+  });
+
+  assert.equal(menuRes.categories.length, 1);
+  assert.equal(menuRes.totalItems, 2);
+  assert.equal(menuRes.items[0].price, 325);
+  assert.equal(menuRes.items[0].veg, false);
+  assert.equal(menuRes.items[1].price, 280);
+  assert.equal(menuRes.items[1].veg, true);
+  assert.equal(menuRes.hasMore, true);
+
+  const restRes = normalizeRestaurantsPayload({
+    data: {
+      restaurants: [
+        { info: { id: '10787', name: 'MTR', avgRating: 4.5, cuisines: ['South Indian'] } },
+      ],
+    },
+  });
+  assert.equal(restRes.length, 1);
+  assert.equal(restRes[0].name, 'MTR');
 });
 
 test('optional live Swiggy endpoints stay cleanly disconnected by default and never block zero-auth routes', async () => {
