@@ -11,7 +11,6 @@ import {
   Search,
   ShoppingBag,
   Soup,
-  Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
@@ -62,11 +61,6 @@ export default function Navbar() {
           <NavLink to="/campus-drop" className="nav-link nav-link-featured" title="Campus Drop">
             <GraduationCap size={17} />
             <span className="nav-label">Campus Drop</span>
-          </NavLink>
-
-          <NavLink to="/budget-buddy" className="nav-link" title="Budget Buddy">
-            <Sparkles size={17} />
-            <span className="nav-label">Budget Buddy</span>
           </NavLink>
 
           <NavLink

@@ -331,22 +331,21 @@ code {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
-  min-width: 0;
 }
 
 .nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 10px;
+  gap: 7px;
+  padding: 9px 13px;
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
   transition: color 0.15s ease, background 0.15s ease;
@@ -367,8 +366,8 @@ code {
   background: var(--brand-soft);
   border: 1px solid var(--brand-border);
   border-radius: var(--radius-pill);
-  padding: 7px 12px;
-  margin-right: 2px;
+  padding: 8px 14px;
+  margin-right: 4px;
 }
 
 .nav-link-featured:hover,

@@ -364,7 +364,7 @@ details.panel ul { margin-top: 14px; }
   .gk-code { width: 100%; }
 }
 @media (max-width: 1400px) {
-  .location-btn .loc-sub, .nav-link[href='/live'] .nav-label, .nav-link[href='/favorites'] .nav-label, .nav-link[href='/offers'] .nav-label { display: none; }
+  .location-btn .loc-sub, .nav-link[href='/favorites'] .nav-label, .nav-link[href='/offers'] .nav-label { display: none; }
 }
 @media (max-width: 520px) {
   .navbar .brand-text, .nav-link[href='/live'], .nav-link[href='/offers'], .location-btn .loc-label { display: none; }
