@@ -12,6 +12,7 @@ const cartRoutes = require('./routes/cart.routes');
 const addressesRoutes = require('./routes/addresses.routes');
 const ordersRoutes = require('./routes/orders.routes');
 const favoritesRoutes = require('./routes/favorites.routes');
+const campusRoutes = require('./routes/campus.routes');
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/addresses', addressesRoutes);
 app.use('/api/orders', ordersRoutes);
 app.use('/api/favorites', favoritesRoutes);
+app.use('/api/campus', campusRoutes);
 
 // Serve built React frontend in production if present
 const clientDist = path.resolve(__dirname, '../../client/dist');

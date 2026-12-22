@@ -5,6 +5,7 @@ import { AppProvider } from './context/AppContext';
 import App from './App';
 import './styles/tokens.css';
 import './styles/global.css';
+import './styles/campus.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

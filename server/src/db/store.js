@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { dataFile } = require('../config/env');
 const { createInitialData, RESTAURANTS, COUPONS, CITIES, CUISINE_CAROUSEL } = require('../data/seed');
+const { createCampusSeedData } = require('../data/campusSeed');
 
 class JsonStore {
   constructor(filePath) {
@@ -20,11 +21,24 @@ class JsonStore {
       try {
         const raw = fs.readFileSync(this.filePath, 'utf8');
         const parsed = JSON.parse(raw);
+        const defaultCampus = createCampusSeedData();
+        const savedCampus = parsed.campus || {};
         this.data = {
           addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
           carts: parsed.carts && typeof parsed.carts === 'object' ? parsed.carts : {},
           orders: Array.isArray(parsed.orders) ? parsed.orders : [],
           favorites: parsed.favorites && typeof parsed.favorites === 'object' ? parsed.favorites : {},
+          campus: {
+            students: savedCampus.students && typeof savedCampus.students === 'object' ? savedCampus.students : defaultCampus.students,
+            slotCarts: savedCampus.slotCarts && typeof savedCampus.slotCarts === 'object' ? savedCampus.slotCarts : defaultCampus.slotCarts,
+            campusOrders: Array.isArray(savedCampus.campusOrders) ? savedCampus.campusOrders : defaultCampus.campusOrders,
+            menuVotes: savedCampus.menuVotes && typeof savedCampus.menuVotes === 'object' ? savedCampus.menuVotes : defaultCampus.menuVotes,
+            userVotes: savedCampus.userVotes && typeof savedCampus.userVotes === 'object' ? savedCampus.userVotes : defaultCampus.userVotes,
+            itemRatings: savedCampus.itemRatings && typeof savedCampus.itemRatings === 'object' ? savedCampus.itemRatings : defaultCampus.itemRatings,
+            seedBatches: Array.isArray(savedCampus.seedBatches) ? savedCampus.seedBatches : defaultCampus.seedBatches,
+            supportTickets: Array.isArray(savedCampus.supportTickets) ? savedCampus.supportTickets : defaultCampus.supportTickets,
+            stockOverrides: savedCampus.stockOverrides && typeof savedCampus.stockOverrides === 'object' ? savedCampus.stockOverrides : defaultCampus.stockOverrides,
+          },
           restaurants: RESTAURANTS,
           coupons: COUPONS,
           cities: CITIES,
@@ -36,7 +50,10 @@ class JsonStore {
       }
     }
 
-    this.data = createInitialData();
+    this.data = {
+      ...createInitialData(),
+      campus: createCampusSeedData(),
+    };
     this.persist();
   }
 
@@ -51,6 +68,7 @@ class JsonStore {
         carts: this.data.carts,
         orders: this.data.orders,
         favorites: this.data.favorites,
+        campus: this.data.campus,
       },
       null,
       2
@@ -81,7 +99,10 @@ class JsonStore {
   }
 
   reset() {
-    this.data = createInitialData();
+    this.data = {
+      ...createInitialData(),
+      campus: createCampusSeedData(),
+    };
     this.persist();
   }
 

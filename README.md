@@ -4,6 +4,19 @@ A full-stack **Swiggy Clone** built with **React 18 + Vite + Node.js/Express** f
 
 ---
 
+## Campus Drop (Food for Thought 2.0)
+
+Built directly from the **Campus Drop product and execution plan (22 Dec 2026)**:
+
+- **Student Rewards Verification (`/campus-drop`)**: Optional lightweight campus email verification (reuses Student Rewards concept; no new password system).
+- **Hostel Drop Slots (`Lunch · 12:30 PM` & `Dinner · 8:30 PM`)**: Separate carts per slot (strictly separate from the regular Swiggy cart), ₹7 fixed drop fee vs ₹30 solo, multi-restaurant individual ordering inside the same drop, and live batch progress (`Break-even: 2.4 · Launch gate: 5`).
+- **Budget Buddy AI Recommender**: Deterministic 4-step logic — hard-filters by diet, open slot, stock, and **all-in price (meal + ₹7 fee + 5% GST) ≤ budget**, ranks by preference + value + on-time %, returns **top 3 options with one-line reasons**, and **never auto-adds to cart**.
+- **Slot Tracking & Gate Handover (`/campus-drop/orders/:id`)**: Full state machine (`ORDER_PLACED` → `SLOT_LOCKED` → `BATCH_PREPARING` → `DISPATCHED` → `AT_GATE` → `COLLECTED`), **sealed bag code verification**, **missed-pickup support ticket flow** (10-minute gate wait), demo ops stage stepper, and **quick-tag ratings** that feed Phase 2 Campus Picks.
+- **Phase 2 Features (badged clearly)**: **Campus Picks** (verified order tags), **Menu Vote** (weekly student voting), and **Closing-Time Specials** (9:30 PM surplus meals — bundle into an existing drop or pickup only, never solo delivered).
+- **Unit Economics & Pilot Gates (`/campus-drop/economics`)**: Interactive simulator matching the plan's formula (`₹24 + ₹7 − ₹6 − ₹60 ÷ orders/trip`), discount policy guardrail (warns against 15% Swiggy-funded discounts), live batch tickets, pilot kill/target thresholds, and FY26 public benchmark context. All economics numbers are clearly labeled **planning assumptions, not actual Swiggy data**.
+- **Later Phases (1-line roadmap)**: Weekly Meal Plans, Squad Dineout/Instamart plans, and optional capped streaks.
+- **Privacy Control**: One-click **Delete my Campus Drop data** button (`DELETE /api/campus/privacy/data`).
+
 ## Features
 
 - **Zero-Friction Guest Experience**: Browse, search, favorite, cart, checkout, and track orders instantly — no sign-up or login required. Each browser gets its own isolated persisted session via `X-Guest-Id`.

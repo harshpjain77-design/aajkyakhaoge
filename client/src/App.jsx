@@ -12,6 +12,10 @@ import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderTrackingPage from './pages/OrderTrackingPage';
 import FavoritesPage from './pages/FavoritesPage';
+import CampusDropPage from './pages/CampusDropPage';
+import CampusOrdersPage from './pages/CampusOrdersPage';
+import CampusOrderPage from './pages/CampusOrderPage';
+import CampusEconomicsPage from './pages/CampusEconomicsPage';
 
 export default function App() {
   return (
@@ -28,6 +32,10 @@ export default function App() {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderTrackingPage />} />
           <Route path="/favorites" element={<FavoritesPage />} />
+          <Route path="/campus-drop" element={<CampusDropPage />} />
+          <Route path="/campus-drop/orders" element={<CampusOrdersPage />} />
+          <Route path="/campus-drop/orders/:id" element={<CampusOrderPage />} />
+          <Route path="/campus-drop/economics" element={<CampusEconomicsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

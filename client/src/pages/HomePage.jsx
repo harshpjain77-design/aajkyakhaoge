@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { GraduationCap, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import RestaurantCard from '../components/RestaurantCard';
@@ -77,6 +78,56 @@ export default function HomePage() {
 
   return (
     <div className="container">
+      {/* Flagship Campus Drop Entry Banner */}
+      <div
+        style={{
+          marginTop: 22,
+          padding: '16px 20px',
+          borderRadius: 16,
+          background: 'linear-gradient(90deg, #1c1e21 0%, #2d1e14 100%)',
+          color: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 14,
+          boxShadow: 'var(--shadow-md)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              background: 'rgba(252,128,25,0.2)',
+              color: '#fc8019',
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <GraduationCap size={22} />
+          </span>
+          <div>
+            <div style={{ fontSize: 15, fontWeight: 800 }}>
+              New: Swiggy <span style={{ color: '#fc8019' }}>Campus Drop</span> — ₹7 Hostel Gate Delivery + Budget Buddy AI
+            </div>
+            <div style={{ fontSize: 12.5, color: '#d1d5db' }}>
+              Order individually from budget meals, share Lunch (12:30 PM) or Dinner (8:30 PM) drops, and pick up with a sealed bag code.
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Link to="/campus-drop/economics" className="btn btn-outline" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,0.28)', padding: '8px 14px', fontSize: 12 }}>
+            Unit Economics
+          </Link>
+          <Link to="/campus-drop" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>
+            Open Campus Drop →
+          </Link>
+        </div>
+      </div>
+
       {/* Cuisine carousel */}
       <section className="section" style={{ borderBottom: '1px solid var(--border)' }}>
         <div className="section-header">

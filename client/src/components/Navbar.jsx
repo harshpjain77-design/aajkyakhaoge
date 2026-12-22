@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
   ChevronDown,
+  GraduationCap,
   Heart,
   MapPin,
   Package,
@@ -41,6 +42,15 @@ export default function Navbar() {
         </div>
 
         <nav className="nav-links" aria-label="Main navigation">
+          <NavLink
+            to="/campus-drop"
+            className="nav-link"
+            style={{ background: 'var(--brand-soft)', color: '#c2410c', fontWeight: 800 }}
+          >
+            <GraduationCap size={18} />
+            <span className="nav-label">Campus Drop</span>
+          </NavLink>
+
           <NavLink to="/search" className="nav-link">
             <Search size={18} />
             <span className="nav-label">Search</span>

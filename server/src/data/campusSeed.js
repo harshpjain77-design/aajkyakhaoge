@@ -1,0 +1,427 @@
+const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
+
+const HOSTELS = [
+  { id: 'hostel-a', name: 'Hostel A — Main Gate', cluster: 'North Cluster', walkTime: '1 min', activeStudents: 420 },
+  { id: 'hostel-b', name: 'Hostel B — Tech Block Gate', cluster: 'North Cluster', walkTime: '2 min', activeStudents: 380 },
+  { id: 'girls-2', name: 'Girls Hostel — Gate 2', cluster: 'East Cluster', walkTime: '1 min', activeStudents: 310 },
+  { id: 'pg-c', name: 'PG Cluster — Block C Arch', cluster: 'South Cluster', walkTime: '2 min', activeStudents: 240 },
+];
+
+const SLOTS = [
+  {
+    id: 'lunch-1230',
+    mealType: 'LUNCH',
+    label: 'Lunch Drop · 12:30 PM',
+    openTime: '10:00 AM',
+    cutoffTime: '11:30 AM',
+    prepareTime: '11:45 AM',
+    dispatchTime: '12:10 PM',
+    dropTime: '12:30 PM',
+    studentFee: 7,
+    soloDeliveryRef: 30,
+    gstRate: 0.05,
+    maxCapacity: 40,
+  },
+  {
+    id: 'dinner-2030',
+    mealType: 'DINNER',
+    label: 'Dinner Drop · 8:30 PM',
+    openTime: '5:00 PM',
+    cutoffTime: '7:30 PM',
+    prepareTime: '7:45 PM',
+    dispatchTime: '8:10 PM',
+    dropTime: '8:30 PM',
+    studentFee: 7,
+    soloDeliveryRef: 30,
+    gstRate: 0.05,
+    maxCapacity: 45,
+  },
+];
+
+// Short slot menus from 4 willing partner kitchens (matches PDF: 3-5 partner kitchens, homestyle + budget-friendly)
+const CAMPUS_PARTNERS = [
+  {
+    id: 'cp-annapurna',
+    name: 'Annapurna Homestyle Tiffins',
+    cuisine: 'North Indian · Homestyle',
+    onTimeRate: 96,
+    prepLeadMins: 18,
+    area: 'Near Campus East',
+    image: img('photo-1546833999-b9f581a1996d'),
+    items: [
+      {
+        id: 'cd-rajma-bowl',
+        name: 'Homestyle Rajma Chawal Bowl',
+        category: 'Homestyle Tiffins',
+        price: 109,
+        veg: true,
+        protein: 'High',
+        spice: 'Medium',
+        stock: 28,
+        tags: ['homestyle', 'filling', 'north indian', 'bowl', 'rice'],
+        description: 'Slow-cooked Jammu rajma over steamed basmati rice with kachumber salad and pickle.',
+        image: img('photo-1546833998-877b37c2e5c6'),
+      },
+      {
+        id: 'cd-dal-roti',
+        name: 'Dal Tadka & 3 Phulka Box',
+        category: 'Homestyle Tiffins',
+        price: 99,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Mild',
+        stock: 32,
+        tags: ['homestyle', 'light', 'tiffin', 'budget', 'roti', 'north indian'],
+        description: 'Ghee-tempered yellow dal, 3 soft whole-wheat phulkas, jeera aloo, and mint chutney.',
+        image: img('photo-1546833999-b9f581a1996d'),
+      },
+      {
+        id: 'cd-paneer-meal',
+        name: 'Paneer Bhurji & 2 Paratha Meal',
+        category: 'Protein Bowls',
+        price: 135,
+        veg: true,
+        protein: 'High',
+        spice: 'Medium',
+        stock: 20,
+        tags: ['protein', 'paneer', 'filling', 'north indian', 'paratha'],
+        description: 'Freshly scrambled spiced paneer cooked with tomatoes and peas alongside 2 flaky parathas.',
+        image: img('photo-1631452180519-c014fe946bc7'),
+      },
+      {
+        id: 'cd-chole-bhature',
+        name: 'Punjabi Chole & 2 Kulcha Combo',
+        category: 'Campus Favorites',
+        price: 120,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Spicy',
+        stock: 24,
+        tags: ['spicy', 'filling', 'north indian', 'chole', 'combo'],
+        description: 'Tangy Amritsari chickpeas with soft tandoor kulchas and pickled red onions.',
+        image: img('photo-1606491956689-2ea866880c84'),
+      },
+    ],
+  },
+  {
+    id: 'cp-madras-campus',
+    name: 'Dakshin Express Kitchen',
+    cuisine: 'South Indian · Pure Veg',
+    onTimeRate: 97,
+    prepLeadMins: 14,
+    area: 'Tech Park Lane',
+    image: img('photo-1668236543090-82eba5ee5976'),
+    items: [
+      {
+        id: 'cd-masala-dosa',
+        name: 'Ghee Masala Dosa & Sambar Box',
+        category: 'Tiffin Specials',
+        price: 95,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Medium',
+        stock: 30,
+        tags: ['south indian', 'dosa', 'crispy', 'light', 'budget', 'tiffin'],
+        description: 'Golden crisp dosa packed with potato palya, hot drumstick sambar, and coconut chutney.',
+        image: img('photo-1668236543090-82eba5ee5976'),
+      },
+      {
+        id: 'cd-podi-idli',
+        name: 'Ghee Podi Idli (4 pcs) + Vada',
+        category: 'Tiffin Specials',
+        price: 89,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Medium',
+        stock: 26,
+        tags: ['south indian', 'idli', 'light', 'budget', 'tiffin'],
+        description: 'Soft steamed idlis tossed in roasted gun-powder & ghee paired with one crisp medu vada.',
+        image: img('photo-1589301760014-d929f3979dbc'),
+      },
+      {
+        id: 'cd-curd-rice',
+        name: 'Tempered Curd Rice & Lemon Rice Duo',
+        category: 'Homestyle Tiffins',
+        price: 112,
+        veg: true,
+        protein: 'Low',
+        spice: 'Mild',
+        stock: 22,
+        tags: ['south indian', 'homestyle', 'rice', 'light', 'comfort'],
+        description: 'Cooling mustard-curry-leaf curd rice paired with tangy peanut lemon rice.',
+        image: img('photo-1603133872878-684f208fb84b'),
+      },
+    ],
+  },
+  {
+    id: 'cp-deccan-bowl',
+    name: 'Deccan Spice Bowls',
+    cuisine: 'Biryani · Bowls · Kebabs',
+    onTimeRate: 93,
+    prepLeadMins: 20,
+    area: 'Station Road',
+    image: img('photo-1589302168068-964664d93dc0'),
+    items: [
+      {
+        id: 'cd-egg-biryani',
+        name: 'Hyderabadi Egg Dum Biryani (Single)',
+        category: 'Budget Biryanis',
+        price: 125,
+        veg: false,
+        protein: 'High',
+        spice: 'Spicy',
+        stock: 22,
+        tags: ['biryani', 'egg', 'spicy', 'filling', 'protein', 'hyderabadi'],
+        description: 'Fragrant saffron basmati rice layered with 2 masala roasted eggs, raita, and mirchi salan.',
+        image: img('photo-1589302168068-964664d93dc0'),
+      },
+      {
+        id: 'cd-chicken-bowl',
+        name: 'Chicken Dum Biryani Mini Bucket',
+        category: 'Budget Biryanis',
+        price: 149,
+        veg: false,
+        protein: 'High',
+        spice: 'Spicy',
+        stock: 18,
+        tags: ['biryani', 'chicken', 'spicy', 'filling', 'protein', 'non-veg'],
+        description: 'Tender spiced chicken pieces slow-dum cooked with aged basmati rice and cooling raita.',
+        image: img('photo-1563379091339-03b21ab4a4f8'),
+      },
+      {
+        id: 'cd-veg-biryani',
+        name: 'Subz Zafrani Biryani Box',
+        category: 'Budget Biryanis',
+        price: 118,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Medium',
+        stock: 24,
+        tags: ['biryani', 'veg', 'filling', 'rice', 'hyderabadi'],
+        description: 'Aromatic saffron rice steamed with spiced vegetables, paneer cubes, and mint yoghurt dip.',
+        image: img('photo-1589302168068-964664d93dc0'),
+      },
+      {
+        id: 'cd-chicken-curry',
+        name: 'Home-style Chicken Curry & Rice',
+        category: 'Protein Bowls',
+        price: 139,
+        veg: false,
+        protein: 'High',
+        spice: 'Medium',
+        stock: 16,
+        tags: ['chicken', 'protein', 'homestyle', 'rice', 'bowl', 'non-veg'],
+        description: 'Comforting onion-tomato chicken curry served hot with steamed jeera rice.',
+        image: img('photo-1603894584373-5ac82b2ae398'),
+      },
+    ],
+  },
+  {
+    id: 'cp-campus-wok',
+    name: 'Hostel Wok & Rolls',
+    cuisine: 'Chinese · Rolls · Quick Bites',
+    onTimeRate: 94,
+    prepLeadMins: 15,
+    area: 'College Square',
+    image: img('photo-1626700051175-6818013e1d4f'),
+    items: [
+      {
+        id: 'cd-paneer-roll',
+        name: 'Charred Paneer Tikka Kathi Roll',
+        category: 'Wraps & Rolls',
+        price: 105,
+        veg: true,
+        protein: 'Medium',
+        spice: 'Medium',
+        stock: 30,
+        tags: ['roll', 'wrap', 'paneer', 'quick', 'snack', 'budget'],
+        description: 'Smoky paneer tikka, crunchy onions, and mint chutney wrapped in a flaky lachha paratha.',
+        image: img('photo-1626700051175-6818013e1d4f'),
+      },
+      {
+        id: 'cd-chicken-roll',
+        name: 'Double Chicken Tikka Roll',
+        category: 'Wraps & Rolls',
+        price: 129,
+        veg: false,
+        protein: 'High',
+        spice: 'Spicy',
+        stock: 22,
+        tags: ['roll', 'wrap', 'chicken', 'protein', 'spicy', 'non-veg'],
+        description: 'Juicy grilled chicken tikka tucked with crisp slaw and tangy garlic mayo inside paratha.',
+        image: img('photo-1626700051175-6818013e1d4f'),
+      },
+      {
+        id: 'cd-hakka-combo',
+        name: 'Veg Hakka Noodles & Manchurian Box',
+        category: 'Asian Bowls',
+        price: 124,
+        veg: true,
+        protein: 'Low',
+        spice: 'Spicy',
+        stock: 25,
+        tags: ['chinese', 'noodles', 'spicy', 'combo', 'filling'],
+        description: 'Smoky wok-tossed vegetable noodles paired with 4 crispy veg Manchurian balls in gravy.',
+        image: img('photo-1569718212165-3a8278d5f624'),
+      },
+      {
+        id: 'cd-momos-box',
+        name: 'Steamed Veg Momos (8 pcs) + Soup',
+        category: 'Quick Bites',
+        price: 92,
+        veg: true,
+        protein: 'Low',
+        spice: 'Spicy',
+        stock: 28,
+        tags: ['momos', 'chinese', 'light', 'budget', 'snack'],
+        description: 'Hot steamed vegetable dumplings served with fiery chilli garlic chutney and clear broth.',
+        image: img('photo-1625220194771-7ebdea0b70b9'),
+      },
+    ],
+  },
+];
+
+// Phase 2: Weekly Menu Vote candidates
+const MENU_VOTE_ITEMS = [
+  { id: 'mv-1', name: 'Poha + Jalebi Morning Box', restaurant: 'Annapurna Homestyle Tiffins', estPrice: 89, veg: true, cuisine: 'Homestyle', image: img('photo-1606491956689-2ea866880c84'), initialVotes: 38 },
+  { id: 'mv-2', name: 'Kadhi Chawal & Papad Bowl', restaurant: 'Annapurna Homestyle Tiffins', estPrice: 99, veg: true, cuisine: 'North Indian', image: img('photo-1546833998-877b37c2e5c6'), initialVotes: 44 },
+  { id: 'mv-3', name: 'Peri-Peri Chicken Rice Bowl', restaurant: 'Deccan Spice Bowls', estPrice: 145, veg: false, cuisine: 'High Protein', image: img('photo-1603894584373-5ac82b2ae398'), initialVotes: 61 },
+  { id: 'mv-4', name: 'Ragi Dosa & Peanut Chutney', restaurant: 'Dakshin Express Kitchen', estPrice: 95, veg: true, cuisine: 'Healthy', image: img('photo-1668236543090-82eba5ee5976'), initialVotes: 29 },
+  { id: 'mv-5', name: 'Schezwan Paneer Fried Rice', restaurant: 'Hostel Wok & Rolls', estPrice: 120, veg: true, cuisine: 'Chinese', image: img('photo-1603133872878-684f208fb84b'), initialVotes: 52 },
+];
+
+// Phase 2: Closing-Time Specials (9:30 PM surplus fresh meals — pickup or existing drop ONLY!)
+const CLOSING_SPECIALS = [
+  {
+    id: 'cs-1',
+    partnerId: 'cp-annapurna',
+    restaurantName: 'Annapurna Homestyle Tiffins',
+    name: 'Surplus Homestyle Dal Rice Box',
+    originalPrice: 120,
+    specialPrice: 72,
+    veg: true,
+    qtyLeft: 5,
+    pickupWindow: '9:30 PM – 10:00 PM',
+    safetyNote: 'Packed fresh at 8:45 PM · Consume within 2 hrs · Kitchen surplus only',
+    fulfillmentModes: ['PICKUP', 'ADD_TO_EXISTING_DROP'],
+    image: img('photo-1546833998-877b37c2e5c6'),
+  },
+  {
+    id: 'cs-2',
+    partnerId: 'cp-deccan-bowl',
+    restaurantName: 'Deccan Spice Bowls',
+    name: 'Surplus Subz Biryani Portion',
+    originalPrice: 118,
+    specialPrice: 75,
+    veg: true,
+    qtyLeft: 4,
+    pickupWindow: '9:30 PM – 9:55 PM',
+    safetyNote: 'Sealed thermal pack · Batch verified · Consume before 11:30 PM',
+    fulfillmentModes: ['PICKUP', 'ADD_TO_EXISTING_DROP'],
+    image: img('photo-1589302168068-964664d93dc0'),
+  },
+  {
+    id: 'cs-3',
+    partnerId: 'cp-campus-wok',
+    restaurantName: 'Hostel Wok & Rolls',
+    name: 'Surplus Veg Hakka Noodles Pack',
+    originalPrice: 124,
+    specialPrice: 78,
+    veg: true,
+    qtyLeft: 3,
+    pickupWindow: '9:30 PM – 10:00 PM',
+    safetyNote: 'Fresh evening batch · Sealed container · No solo delivery allowed',
+    fulfillmentModes: ['PICKUP', 'ADD_TO_EXISTING_DROP'],
+    image: img('photo-1569718212165-3a8278d5f624'),
+  },
+];
+
+const QUICK_RATING_TAGS = [
+  'On-time drop',
+  'Hot & fresh',
+  'Value for money',
+  'Filling portion',
+  'Easy gate pickup',
+  'Slightly delayed',
+  'Cold on arrival',
+  'Wrong item',
+];
+
+// Planning assumptions directly from Page 3 & Page 4 of the Campus Drop PDF
+const UNIT_ECONOMICS_ASSUMPTIONS = {
+  disclaimer: 'Planning assumptions from the Campus Drop draft plan (22 Dec 2026), not actual Swiggy data.',
+  mealPrice: 120,
+  commissionPct: 20,
+  studentFee: 7,
+  soloDeliveryFee: 30,
+  otherVariableCost: 6,
+  riderCostPerTrip: 60,
+  foodCost: 48,
+  packagingCost: 8,
+  breakEvenOrdersPerTrip: 2.4,
+  launchGateOrdersPerTrip: 5,
+  monthlyCampusLeadCost: 25000,
+  operatingDays: 26,
+  exampleDailyOrders: 60,
+  exampleOrdersPerTrip: 8,
+  benchmarkFy26Aov: 484,
+  benchmarkFy26ContributionMarginPct: 7.5,
+};
+
+function createCampusSeedData() {
+  // Seed 2 realistic verified student orders & ratings so Campus Picks has genuine signal immediately
+  const now = new Date();
+  const earlier1 = new Date(now.getTime() - 1000 * 60 * 60 * 24).toISOString();
+  const earlier2 = new Date(now.getTime() - 1000 * 60 * 60 * 12).toISOString();
+
+  return {
+    students: {}, // guestId -> { verified, collegeName, emailDomain, hostelId, verifiedAt }
+    slotCarts: {}, // `${guestId}::${slotId}` -> { slotId, hostelId, items: [...] }
+    campusOrders: [],
+    menuVotes: Object.fromEntries(MENU_VOTE_ITEMS.map((i) => [i.id, i.initialVotes])),
+    userVotes: {}, // guestId -> [menuVoteItemId]
+    itemRatings: {
+      'cd-rajma-bowl': { count: 14, tags: { 'Value for money': 9, 'Filling portion': 8, 'Hot & fresh': 7, 'On-time drop': 11 } },
+      'cd-chicken-bowl': { count: 11, tags: { 'Filling portion': 9, 'Hot & fresh': 8, 'On-time drop': 8 } },
+      'cd-masala-dosa': { count: 9, tags: { 'On-time drop': 8, 'Value for money': 7, 'Easy gate pickup': 6 } },
+      'cd-paneer-roll': { count: 8, tags: { 'Easy gate pickup': 7, 'Value for money': 5 } },
+    },
+    seedBatches: [
+      { id: 'seed-1', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-annapurna', orderCount: 3, createdAt: earlier1 },
+      { id: 'seed-2', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-deccan-bowl', orderCount: 2, createdAt: earlier2 },
+      { id: 'seed-3', slotId: 'lunch-1230', hostelId: 'hostel-b', restaurantId: 'cp-madras-campus', orderCount: 2, createdAt: earlier1 },
+    ],
+    supportTickets: [],
+    stockOverrides: {}, // itemId -> remaining stock
+  };
+}
+
+function getAllCampusItems() {
+  const list = [];
+  for (const partner of CAMPUS_PARTNERS) {
+    for (const item of partner.items) {
+      list.push({
+        ...item,
+        partnerId: partner.id,
+        restaurantName: partner.name,
+        restaurantCuisine: partner.cuisine,
+        onTimeRate: partner.onTimeRate,
+        prepLeadMins: partner.prepLeadMins,
+        area: partner.area,
+      });
+    }
+  }
+  return list;
+}
+
+module.exports = {
+  HOSTELS,
+  SLOTS,
+  CAMPUS_PARTNERS,
+  MENU_VOTE_ITEMS,
+  CLOSING_SPECIALS,
+  QUICK_RATING_TAGS,
+  UNIT_ECONOMICS_ASSUMPTIONS,
+  createCampusSeedData,
+  getAllCampusItems,
+};
