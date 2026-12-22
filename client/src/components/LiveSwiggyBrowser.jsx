@@ -83,6 +83,7 @@ export default function LiveSwiggyBrowser({
 
   const [status, setStatus] = useState({ loading: true, connected: false, tools: [] });
   const [addresses, setAddresses] = useState([]);
+  const [addrPayload, setAddrPayload] = useState(null);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [query, setQuery] = useState('biryani');
 
@@ -128,7 +129,11 @@ export default function LiveSwiggyBrowser({
     async (autoSearch = true) => {
       try {
         const res = await apiFetch('/api/swiggy/addresses');
-        const list = extractAddressesFromPayload(res);
+        setAddrPayload(res);
+        const list =
+          Array.isArray(res.addresses) && res.addresses.length > 0
+            ? res.addresses
+            : extractAddressesFromPayload(res);
         setAddresses(list);
         if (list.length > 0) {
           const first = list[0].id;
@@ -359,6 +364,17 @@ export default function LiveSwiggyBrowser({
       </div>
 
       {error && <div className="error-banner">{error}</div>}
+
+      {addresses.length === 0 && addrPayload && (
+        <div className="panel">
+          <div className="demo-note" style={{ marginTop: 0 }}>
+            <strong>No saved address ID parsed from Swiggy.</strong> Showing raw response from <code>{addrPayload.toolUsed}</code>:
+          </div>
+          <pre style={{ marginTop: 10, background: '#f8fafc', border: '1px solid var(--border)', padding: 12, borderRadius: 10, fontSize: 11.5, overflow: 'auto', maxHeight: 260 }}>
+            {JSON.stringify(addrPayload.data || addrPayload.text || addrPayload.raw, null, 2)}
+          </pre>
+        </div>
+      )}
 
       {/* VIEW A: Dedicated Restaurant Menu View (opens immediately in front of user!) */}
       {selectedRest ? (

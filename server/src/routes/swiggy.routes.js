@@ -2,7 +2,11 @@ const express = require('express');
 const { z } = require('zod');
 const { port, corsOrigins } = require('../config/env');
 const swiggy = require('../services/swiggyMcp');
-const { normalizeMenuPayload, normalizeRestaurantsPayload } = require('../utils/swiggyNormalizer');
+const {
+  normalizeAddressesPayload,
+  normalizeMenuPayload,
+  normalizeRestaurantsPayload,
+} = require('../utils/swiggyNormalizer');
 
 const router = express.Router();
 const COOKIE_NAME = 'swiggy_live_sid';
@@ -58,8 +62,11 @@ function resolveReturnTo(rawOrigin, rawPath = '/live') {
   return fallback;
 }
 
-function getRedirectUri() {
-  return process.env.SWIGGY_REDIRECT_URI || `http://localhost:${port}/api/swiggy/callback`;
+function getRedirectUri(req) {
+  if (process.env.SWIGGY_REDIRECT_URI) return process.env.SWIGGY_REDIRECT_URI;
+  const host = req?.headers?.host || `localhost:${port}`;
+  const proto = req?.headers?.['x-forwarded-proto'] || 'http';
+  return `${proto}://${host}/api/swiggy/callback`;
 }
 
 router.get('/status', async (req, res) => {
@@ -99,7 +106,7 @@ router.get('/status', async (req, res) => {
 router.get('/connect', async (req, res, next) => {
   try {
     const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin, req.query.returnPath);
-    const redirectUri = getRedirectUri();
+    const redirectUri = getRedirectUri(req);
     const authUrl = await swiggy.buildAuthorizationUrl({ redirectUri, returnTo });
     if (req.query.mode === 'json') {
       return res.json({ authUrl, redirectUri, returnTo });
@@ -167,7 +174,9 @@ router.get('/addresses', requireSwiggySession, async (req, res, next) => {
       return res.status(404).json({ error: 'No address tool found on Swiggy MCP server.' });
     }
     const result = await swiggy.callTool(req.swiggySession, tool.name, {});
-    return res.json({ toolUsed: tool.name, ...result });
+    const addresses = normalizeAddressesPayload(result);
+    console.log(`[swiggy/addresses] tool=${tool.name} parsed=${addresses.length} dataKeys=${result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'}`);
+    return res.json({ toolUsed: tool.name, addresses, ...result });
   } catch (err) {
     return next(err);
   }

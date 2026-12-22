@@ -308,8 +308,81 @@ function normalizeRestaurantsPayload(result) {
   return Array.from(dedup.values());
 }
 
+function normalizeAddressesPayload(result) {
+  const data = result?.data || result?.raw || null;
+  const list = [];
+  const seen = new Set();
+
+  const addEntry = (raw) => {
+    if (!raw || typeof raw !== 'object') return;
+    const id =
+      raw.address_id ??
+      raw.addressId ??
+      raw.id ??
+      raw._id ??
+      null;
+    if (!id || raw.cuisines || raw.avgRating) return;
+    const sid = String(id).trim();
+    if (!sid || seen.has(sid)) return;
+    seen.add(sid);
+    const label = raw.annotation || raw.label || raw.tag || raw.address_type || raw.addressType || 'Saved Address';
+    const text =
+      raw.formatted_address ||
+      raw.formattedAddress ||
+      raw.fullAddress ||
+      raw.full_address ||
+      raw.address ||
+      raw.address_line ||
+      raw.addressLine ||
+      [raw.flat_no, raw.flatNo, raw.houseNo, raw.street, raw.landmark, raw.area, raw.city, raw.pincode]
+        .filter(Boolean)
+        .join(', ') ||
+      sid;
+    list.push({ id: sid, label, text });
+  };
+
+  if (data) {
+    const direct =
+      (Array.isArray(data) && data) ||
+      (Array.isArray(data.addresses) && data.addresses) ||
+      (Array.isArray(data.data?.addresses) && data.data.addresses) ||
+      (Array.isArray(data.items) && data.items) ||
+      null;
+
+    if (direct) {
+      direct.forEach(addEntry);
+    }
+    if (list.length === 0) {
+      const found = collectObjects(
+        data,
+        (o) =>
+          Boolean(o.address_id || o.addressId || o.id) &&
+          !('cuisines' in o) &&
+          !('avgRating' in o) &&
+          !('price' in o)
+      );
+      found.forEach(addEntry);
+    }
+  }
+
+  if (list.length === 0 && result?.text) {
+    const regex = /address[_]?id["']?\s*[:=]\s*["']?([A-Za-z0-9_-]{4,64})/gi;
+    let match;
+    while ((match = regex.exec(result.text)) !== null) {
+      const sid = match[1];
+      if (!seen.has(sid)) {
+        seen.add(sid);
+        list.push({ id: sid, label: 'Address', text: sid });
+      }
+    }
+  }
+
+  return list;
+}
+
 module.exports = {
   extractItemPrice,
+  normalizeAddressesPayload,
   normalizeMenuPayload,
   normalizeRestaurantsPayload,
 };
