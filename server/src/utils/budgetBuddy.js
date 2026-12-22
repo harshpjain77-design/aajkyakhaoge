@@ -56,6 +56,7 @@ function recommendBudgetMeals({
   query = '',
   dietOverride,
   budgetOverride,
+  mood = 'any',
   stockOverrides = {},
   itemRatings = {},
   pricingContext = null,
@@ -68,37 +69,76 @@ function recommendBudgetMeals({
       : parsed.budget || 150;
 
   const studentFee = slot?.studentFee ?? 7;
+  const soloFee = slot?.soloDeliveryRef ?? 30;
   const gstRate = slot?.gstRate ?? 0.05;
   const isPickup = pricingContext?.fulfillmentMethod === 'PICKUP';
   const slotIsOpen = isPickup ? true : Boolean(slot?.isOpen);
 
   if (!slotIsOpen) {
     return {
-      parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
+      parsedQuery: { diet, maxBudget, mood, keywords: parsed.keywords },
       slotOpen: false,
       totalMatches: 0,
+      fewOptionsUnderBudget: true,
+      filterStats: {
+        totalChecked: items.length,
+        outOfStock: 0,
+        filteredByDiet: 0,
+        overBudget: 0,
+        matched: 0,
+      },
       suggestions: [],
-      message: 'This drop slot is locked. Switch to an open slot, pick Self-Pickup, or enable Demo Open Mode.',
+      allSuggestions: [],
+      closestAlternatives: [],
+      message: isPickup
+        ? 'No meals available right now.'
+        : 'This drop slot is locked. Switch to an open slot, pick Self-pickup, or enable Demo Open Mode.',
     };
   }
 
   // Step 1: Hard filters ONLY — real prices, real stock, real diet, live fulfilment + surcharges
   const hardFiltered = [];
+  const overBudgetEligible = [];
+  const filterStats = {
+    totalChecked: items.length,
+    outOfStock: 0,
+    filteredByDiet: 0,
+    overBudget: 0,
+    matched: 0,
+  };
+
   for (const item of items) {
     const remainingStock =
       stockOverrides[item.id] !== undefined ? stockOverrides[item.id] : item.stock;
-    if (remainingStock <= 0) continue;
+    if (remainingStock <= 0) {
+      filterStats.outOfStock += 1;
+      continue;
+    }
 
-    if (diet === 'veg' && !item.veg) continue;
-    if (diet === 'non-veg' && item.veg) continue;
+    if (diet === 'veg' && !item.veg) {
+      filterStats.filteredByDiet += 1;
+      continue;
+    }
+    if (diet === 'non-veg' && item.veg) {
+      filterStats.filteredByDiet += 1;
+      continue;
+    }
 
     const priceBreakdown = pricingContext
       ? computeAllInItemPrice(item.price, pricingContext, gstRate)
       : computeAllInItemPrice(item.price, studentFee, gstRate);
-    if (priceBreakdown.allInTotal > maxBudget) continue;
+    const soloAllIn = computeAllInItemPrice(item.price, soloFee, gstRate).allInTotal;
+    priceBreakdown.soloAllInTotal = soloAllIn;
+    priceBreakdown.dropSavings = Math.max(0, soloAllIn - priceBreakdown.allInTotal);
 
-    hardFiltered.push({ item, remainingStock, priceBreakdown });
+    if (priceBreakdown.allInTotal <= maxBudget) {
+      hardFiltered.push({ item, remainingStock, priceBreakdown });
+    } else {
+      filterStats.overBudget += 1;
+      overBudgetEligible.push({ item, remainingStock, priceBreakdown });
+    }
   }
+  filterStats.matched = hardFiltered.length;
 
   // Step 2: Score & rank by preference match + value-for-money + verified ratings + on-time record
   const scored = hardFiltered.map(({ item, remainingStock, priceBreakdown }) => {
@@ -112,24 +152,38 @@ function recommendBudgetMeals({
       reasons.push(`matches "${matchedKeywords[0]}"`);
     }
 
-    if (parsed.wantsHighProtein && item.protein === 'High') {
-      score += 18;
+    if ((parsed.wantsHighProtein || mood === 'protein') && item.protein === 'High') {
+      score += 22;
       reasons.push('high-protein pick');
     }
-    if (parsed.wantsLight && (item.tags || []).includes('light')) {
-      score += 14;
+    if ((parsed.wantsLight || mood === 'light') && (item.tags || []).includes('light')) {
+      score += 20;
       reasons.push('light & easy meal');
     }
-    if (parsed.wantsFilling && (item.tags || []).includes('filling')) {
-      score += 12;
+    if ((parsed.wantsFilling || mood === 'filling') && (item.tags || []).includes('filling')) {
+      score += 18;
       reasons.push('filling campus favorite');
     }
+    if (mood === 'fastest') {
+      score += Math.round((item.onTimeRate - 80) * 2.2);
+      if (item.onTimeRate >= 93) reasons.unshift(`${item.onTimeRate}% on-time`);
+    }
 
-    // Value headroom inside budget (keeps student saving)
+    // Value headroom on tight budgets vs surfacing fuller meals when the student raises their budget
     const saved = maxBudget - priceBreakdown.allInTotal;
-    score += Math.min(18, Math.round(saved * 0.35));
-    if (saved >= 20) {
-      reasons.push(`saves ₹${saved} under budget`);
+    if (maxBudget <= 150) {
+      score += Math.min(18, Math.round(saved * 0.35));
+      if (saved >= 20) {
+        reasons.push(`saves ₹${saved} under budget`);
+      }
+    } else {
+      const budgetRatio = maxBudget > 0 ? priceBreakdown.allInTotal / maxBudget : 0;
+      score += Math.round(budgetRatio * 28);
+      if (priceBreakdown.allInTotal > 150) {
+        reasons.unshift(`unlocked under ₹${maxBudget}`);
+      } else if (saved >= 20) {
+        reasons.push(`saves ₹${saved} under budget`);
+      }
     }
 
     // On-time reliability
@@ -171,10 +225,58 @@ function recommendBudgetMeals({
     };
   });
 
-  scored.sort((a, b) => b.score - a.score || a.priceBreakdown.allInTotal - b.priceBreakdown.allInTotal);
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return maxBudget > 150
+      ? b.priceBreakdown.allInTotal - a.priceBreakdown.allInTotal
+      : a.priceBreakdown.allInTotal - b.priceBreakdown.allInTotal;
+  });
 
   // Step 3: Return strictly top 3 options (never invent unavailable dishes!)
   const top3 = scored.slice(0, 3);
+  const fewOptionsUnderBudget = top3.length < 3;
+
+  // Main risk mitigation: if fewer than 3 options fit under budget, show closest in-stock diet-matching alternatives clearly marked.
+  const closestNeeded = Math.max(0, 3 - top3.length);
+  const closestAlternatives =
+    closestNeeded > 0
+      ? overBudgetEligible
+          .map(({ item, remainingStock, priceBreakdown }) => {
+            const overBudgetBy = priceBreakdown.allInTotal - maxBudget;
+            return {
+              id: item.id,
+              partnerId: item.partnerId,
+              restaurantName: item.restaurantName,
+              name: item.name,
+              category: item.category,
+              veg: item.veg,
+              protein: item.protein,
+              spice: item.spice,
+              image: item.image,
+              description: item.description,
+              onTimeRate: item.onTimeRate,
+              remainingStock,
+              priceBreakdown,
+              score: 0,
+              isClosestAlternative: true,
+              overBudgetBy,
+              reason: `₹${priceBreakdown.allInTotal} all-in — ₹${overBudgetBy} over your ₹${maxBudget} budget (closest in-stock match from ${item.restaurantName}).`,
+            };
+          })
+          .sort((a, b) => a.overBudgetBy - b.overBudgetBy || b.onTimeRate - a.onTimeRate)
+          .slice(0, closestNeeded)
+      : [];
+
+  let message;
+  if (top3.length >= 3) {
+    message = `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (food + ₹${studentFee} drop fee + GST). Tap Confirm & Add — nothing is ordered without a tap.`;
+  } else if (top3.length > 0) {
+    message = `Only ${top3.length} in-stock ${diet === 'any' ? '' : diet + ' '}option${top3.length === 1 ? '' : 's'} fit within ₹${maxBudget} all-in. Showing ${closestAlternatives.length} closest option${closestAlternatives.length === 1 ? '' : 's'} clearly marked above budget below.`;
+  } else if (closestAlternatives.length > 0) {
+    message = `No ${diet === 'any' ? '' : diet + ' '}options fit within ₹${maxBudget} all-in right now. Here are the ${closestAlternatives.length} closest in-stock options (clearly marked over budget).`;
+  } else {
+    message = `No ${diet === 'any' ? '' : diet + ' '}meals currently available for this slot.`;
+  }
 
   const fulfillmentText = isPickup
     ? 'Self-pickup (₹0 drop fee + GST)'
@@ -184,16 +286,27 @@ function recommendBudgetMeals({
     ? `${pricingContext.hostelName || 'Scheduled campus / PG drop'} (₹${(pricingContext.baseDropFee || 0) + (pricingContext.distanceFee || 0) + (pricingContext.timeFee || 0) + (pricingContext.demandFee || 0)} charges + GST)`
     : `₹${studentFee} drop fee + GST`;
 
+  if (top3.length >= 3) {
+    message = `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (${fulfillmentText}). Tap Confirm & Add — nothing is ordered without a tap.`;
+  } else if (top3.length > 0) {
+    message = `Only ${top3.length} in-stock ${diet === 'any' ? '' : diet + ' '}option${top3.length === 1 ? '' : 's'} fit within ₹${maxBudget} all-in (${fulfillmentText}). Showing ${closestAlternatives.length} closest option${closestAlternatives.length === 1 ? '' : 's'} clearly marked above budget below.`;
+  } else if (closestAlternatives.length > 0) {
+    message = `No ${diet === 'any' ? '' : diet + ' '}options fit within ₹${maxBudget} all-in (${fulfillmentText}). Here are the ${closestAlternatives.length} closest in-stock options (clearly marked over budget).`;
+  } else {
+    message = `No ${diet === 'any' ? '' : diet + ' '}meals currently available for this slot.`;
+  }
+
   return {
-    parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
+    parsedQuery: { diet, maxBudget, mood, keywords: parsed.keywords },
     slotOpen: true,
     totalMatches: scored.length,
     pricingFactors: pricingContext || null,
+    fewOptionsUnderBudget,
+    filterStats,
     suggestions: top3,
-    message:
-      top3.length > 0
-        ? `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (${fulfillmentText}). Tap ADD to confirm — nothing is added automatically.`
-        : `No ${diet === 'any' ? '' : diet + ' '}meals currently fit within ₹${maxBudget} all-in for ${fulfillmentText}. Try Self-pickup or Scheduled Campus / PG Drop.`,
+    allSuggestions: scored,
+    closestAlternatives,
+    message,
   };
 }
 

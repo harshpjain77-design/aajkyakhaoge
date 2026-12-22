@@ -19,11 +19,12 @@ import CampusOrderPage from './pages/CampusOrderPage';
 import CampusEconomicsPage from './pages/CampusEconomicsPage';
 import CampusPlansPage from './pages/CampusPlansPage';
 import CampusForecastPage from './pages/CampusForecastPage';
+import BudgetBuddyPage from './pages/BudgetBuddyPage';
 import SwiggyLivePage from './pages/SwiggyLivePage';
 
 export default function App() {
   const { pathname } = useLocation();
-  const isCampusRoute = pathname.startsWith('/campus-drop');
+  const isCampusRoute = pathname.startsWith('/campus-drop') || pathname === '/budget-buddy';
 
   return (
     <div className="app-shell">
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/campus-drop/plans" element={<CampusPlansPage />} />
           <Route path="/campus-drop/forecast" element={<CampusForecastPage />} />
           <Route path="/campus-drop/economics" element={<CampusEconomicsPage />} />
+          <Route path="/budget-buddy" element={<BudgetBuddyPage />} />
           <Route path="/live" element={<SwiggyLivePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -319,12 +319,71 @@ router.delete('/verify', (req, res) => {
   res.json({ student: { verified: false, hostelId: HOSTELS[0].id } });
 });
 
+function ensureBuddyStats(campus) {
+  if (!campus.budgetBuddyStats || typeof campus.budgetBuddyStats !== 'object') {
+    campus.budgetBuddyStats = { totalSearches: 0, addToCartTaps: 0, ordersConverted: 0, byGuest: {} };
+  }
+  if (!campus.budgetBuddyStats.byGuest || typeof campus.budgetBuddyStats.byGuest !== 'object') {
+    campus.budgetBuddyStats.byGuest = {};
+  }
+  if (!campus.weeklyBudgets || typeof campus.weeklyBudgets !== 'object') {
+    campus.weeklyBudgets = {};
+  }
+  return campus.budgetBuddyStats;
+}
+
+function getGuestBuddyStats(campus, guestId) {
+  const stats = ensureBuddyStats(campus);
+  if (!stats.byGuest[guestId]) {
+    stats.byGuest[guestId] = { searches: 0, addToCartTaps: 0, ordersConverted: 0 };
+  }
+  return stats.byGuest[guestId];
+}
+
+function getBudgetBuddyStatsSnapshot(campus) {
+  const stats = ensureBuddyStats(campus);
+  const totalSearches = Number(stats.totalSearches || 0);
+  const addToCartTaps = Number(stats.addToCartTaps || 0);
+  const ordersConverted = Number(stats.ordersConverted || 0);
+  const searchToOrderRate = totalSearches > 0 ? Math.round((ordersConverted / totalSearches) * 100) : 0;
+  return { totalSearches, addToCartTaps, ordersConverted, searchToOrderRate };
+}
+
+function getWeeklyBudgetStatus(campus, guestId) {
+  ensureBuddyStats(campus);
+  const weeklyBudget =
+    campus.weeklyBudgets[guestId] !== undefined && campus.weeklyBudgets[guestId] !== null
+      ? Number(campus.weeklyBudgets[guestId])
+      : null;
+
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recentOrders = (campus.campusOrders || []).filter((o) => {
+    if (o.guestId !== guestId || o.status === 'CANCELLED') return false;
+    const ts = new Date(o.createdAt).getTime();
+    return Number.isFinite(ts) && ts >= weekAgo;
+  });
+
+  const spentThisWeek = recentOrders.reduce((sum, o) => sum + Number(o.bill?.toPay || 0), 0);
+  const remainingThisWeek = weeklyBudget !== null ? Math.max(0, weeklyBudget - spentThisWeek) : null;
+  const overWeeklyBy = weeklyBudget !== null && spentThisWeek > weeklyBudget ? spentThisWeek - weeklyBudget : 0;
+
+  return {
+    weeklyBudget,
+    spentThisWeek,
+    remainingThisWeek,
+    overWeeklyBy,
+    weeklyOrderCount: recentOrders.length,
+  };
+}
+
 // 3. Budget Buddy (4-step deterministic logic; never invents prices or auto-adds to cart)
 const buddySchema = z.object({
   query: z.string().max(240).optional().default(''),
   slotId: z.string().optional().default('dinner-2030'),
   diet: z.enum(['auto', 'any', 'veg', 'non-veg']).optional().default('auto'),
   budget: z.number().min(50).max(1000).optional(),
+  mood: z.enum(['any', 'filling', 'light', 'protein', 'fastest']).optional().default('any'),
+  trackSearch: z.boolean().optional().default(true),
   fulfillmentMethod: z.enum(['DROP', 'PICKUP', 'DELIVERY']).optional().default('DROP'),
   hostelId: z.string().optional(),
   timeTier: z.enum(['auto', 'off_peak', 'peak', 'late_night']).optional().default('auto'),
@@ -350,11 +409,58 @@ router.post('/budget-buddy', (req, res, next) => {
       query: parsed.query,
       dietOverride: parsed.diet,
       budgetOverride: parsed.budget,
+      mood: parsed.mood,
       stockOverrides: campus.stockOverrides,
       itemRatings: campus.itemRatings,
       pricingContext,
     });
-    return res.json({ slotId: slot.id, slotLabel: slot.label, ...result });
+
+    if (parsed.trackSearch) {
+      const stats = ensureBuddyStats(campus);
+      const guestStats = getGuestBuddyStats(campus, req.guestId);
+      stats.totalSearches = Number(stats.totalSearches || 0) + 1;
+      guestStats.searches = Number(guestStats.searches || 0) + 1;
+      store.persist();
+    }
+
+    return res.json({
+      slotId: slot.id,
+      slotLabel: slot.label,
+      ...result,
+      weeklyBudgetStatus: getWeeklyBudgetStatus(campus, req.guestId),
+      stats: getBudgetBuddyStatsSnapshot(campus),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/budget-buddy/stats', (req, res) => {
+  const campus = store.getData().campus;
+  return res.json({
+    weeklyBudgetStatus: getWeeklyBudgetStatus(campus, req.guestId),
+    stats: getBudgetBuddyStatsSnapshot(campus),
+  });
+});
+
+const weeklyBudgetSchema = z.object({
+  weeklyBudget: z.number().min(100).max(10000).nullable(),
+});
+
+router.put('/budget-buddy/settings', (req, res, next) => {
+  try {
+    const parsed = weeklyBudgetSchema.parse(req.body);
+    const campus = store.getData().campus;
+    ensureBuddyStats(campus);
+    if (parsed.weeklyBudget === null) {
+      delete campus.weeklyBudgets[req.guestId];
+    } else {
+      campus.weeklyBudgets[req.guestId] = Math.round(parsed.weeklyBudget);
+    }
+    store.persist();
+    return res.json({
+      weeklyBudgetStatus: getWeeklyBudgetStatus(campus, req.guestId),
+    });
   } catch (err) {
     return next(err);
   }
@@ -418,6 +524,7 @@ const addSlotItemSchema = z.object({
   demandTier: z.enum(['auto', 'normal', 'high', 'surge']).optional(),
   itemId: z.string().min(1),
   quantity: z.number().int().min(1).max(10).optional().default(1),
+  source: z.string().optional(),
 });
 
 router.post('/cart/items', (req, res, next) => {
@@ -456,6 +563,9 @@ router.post('/cart/items', (req, res, next) => {
         return res.status(409).json({ error: `Only ${remaining} left in stock for this slot.` });
       }
       existing.quantity += parsed.quantity;
+      if (parsed.source === 'budget-buddy') {
+        existing.fromBudgetBuddy = true;
+      }
     } else {
       cart.items.push({
         itemId: item.id,
@@ -466,7 +576,15 @@ router.post('/cart/items', (req, res, next) => {
         veg: item.veg,
         image: item.image,
         quantity: parsed.quantity,
+        ...(parsed.source === 'budget-buddy' ? { fromBudgetBuddy: true } : {}),
       });
+    }
+
+    if (parsed.source === 'budget-buddy') {
+      const stats = ensureBuddyStats(campus);
+      const guestStats = getGuestBuddyStats(campus, req.guestId);
+      stats.addToCartTaps = Number(stats.addToCartTaps || 0) + 1;
+      guestStats.addToCartTaps = Number(guestStats.addToCartTaps || 0) + 1;
     }
 
     store.persist();
@@ -708,6 +826,12 @@ router.post('/orders', (req, res, next) => {
     };
 
     campus.campusOrders.unshift(order);
+    if (orderItems.some((i) => i.fromBudgetBuddy)) {
+      const stats = ensureBuddyStats(campus);
+      const guestStats = getGuestBuddyStats(campus, req.guestId);
+      stats.ordersConverted = Number(stats.ordersConverted || 0) + 1;
+      guestStats.ordersConverted = Number(guestStats.ordersConverted || 0) + 1;
+    }
     campus.slotCarts[getCartKey(req.guestId, slot.id)] = {
       slotId: slot.id,
       hostelId: hostel.id,
@@ -1477,6 +1601,8 @@ router.delete('/privacy/data', (req, res) => {
   const campus = store.getData().campus;
   delete campus.students[req.guestId];
   delete campus.userVotes[req.guestId];
+  if (campus.weeklyBudgets) delete campus.weeklyBudgets[req.guestId];
+  if (campus.budgetBuddyStats?.byGuest) delete campus.budgetBuddyStats.byGuest[req.guestId];
   for (const key of Object.keys(campus.slotCarts)) {
     if (key.startsWith(`${req.guestId}::`)) delete campus.slotCarts[key];
   }
