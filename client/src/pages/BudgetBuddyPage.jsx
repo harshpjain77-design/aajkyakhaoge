@@ -350,7 +350,7 @@ export default function BudgetBuddyPage() {
         <div className="bb-hero-top">
           <div>
             <div className="bb-eyebrow">
-              <Sparkles size={13} /> Budget Buddy · MVP
+              <Sparkles size={13} /> Budget Buddy
             </div>
             <h1 className="bb-title">
               What can I eat now <span>within my budget?</span>

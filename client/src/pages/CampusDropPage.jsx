@@ -393,7 +393,7 @@ export default function CampusDropPage() {
               Suggest-then-confirm · Never auto-adds or invents prices
             </span>
             <Link to="/budget-buddy" style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-ink)' }}>
-              Open full Budget Buddy MVP →
+              Open full Budget Buddy →
             </Link>
           </div>
         </div>
