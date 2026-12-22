@@ -174,7 +174,7 @@ router.get('/addresses', requireSwiggySession, async (req, res, next) => {
 router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
   try {
     const addressId = String(req.query.addressId || '').trim();
-    const query = String(req.query.query || 'popular').trim();
+    const query = String(req.query.query || '').trim();
     const tools = await swiggy.ensureInitializedAndTools(req.swiggySession);
     const tool = swiggy.findTool(
       tools,
@@ -182,17 +182,46 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
       /search.*restaurant|get.*restaurant/i
     );
     if (!tool) {
-      return res.status(404).json({ error: 'No restaurant search tool found on Swiggy MCP server.' });
+      return res.status(404).json({
+        error: `No restaurant search tool found. Available tools: ${tools.map((t) => t.name).join(', ')}`,
+      });
     }
+
+    const schemaProps = tool.inputSchema?.properties || {};
+    const effectiveQuery = query || 'restaurant';
     const args = swiggy.mapArgsToSchema(tool, {
       addressId,
       address_id: addressId,
-      query,
-      searchQuery: query,
-      search_query: query,
+      query: effectiveQuery,
+      searchQuery: effectiveQuery,
+      search_query: effectiveQuery,
+      q: effectiveQuery,
+      keyword: effectiveQuery,
+      pageSize: 50,
+      page_size: 50,
+      limit: 50,
     });
+
+    // Fallback: if tool has a required field not mapped yet, surface clear diagnostic
+    const requiredFields = tool.inputSchema?.required || [];
+    const missingRequired = requiredFields.filter((f) => !(f in args) || !args[f]);
+    if (missingRequired.length > 0) {
+      return res.status(400).json({
+        code: 'MISSING_REQUIRED_ARGS',
+        error: `Swiggy MCP tool "${tool.name}" requires: ${missingRequired.join(', ')}. Please pick or enter your saved Swiggy address ID first.`,
+        toolUsed: tool.name,
+        requiredFields,
+        schemaProps: Object.keys(schemaProps),
+      });
+    }
+
     const result = await swiggy.callTool(req.swiggySession, tool.name, args);
-    return res.json({ toolUsed: tool.name, argsUsed: args, ...result });
+    return res.json({
+      toolUsed: tool.name,
+      argsUsed: args,
+      schemaProps: Object.keys(schemaProps),
+      ...result,
+    });
   } catch (err) {
     return next(err);
   }
@@ -213,17 +242,29 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       /restaurant.*menu|get.*menu/i
     );
     if (!tool) {
-      return res.status(404).json({ error: 'No menu tool found on Swiggy MCP server.' });
+      return res.status(404).json({
+        error: `No menu tool found. Available tools: ${tools.map((t) => t.name).join(', ')}`,
+      });
     }
+    const schemaProps = tool.inputSchema?.properties || {};
     const args = swiggy.mapArgsToSchema(tool, {
       restaurantId,
       restaurant_id: restaurantId,
+      id: restaurantId,
       addressId,
       address_id: addressId,
       query,
+      searchQuery: query,
+      pageSize: 100,
+      limit: 100,
     });
     const result = await swiggy.callTool(req.swiggySession, tool.name, args);
-    return res.json({ toolUsed: tool.name, argsUsed: args, ...result });
+    return res.json({
+      toolUsed: tool.name,
+      argsUsed: args,
+      schemaProps: Object.keys(schemaProps),
+      ...result,
+    });
   } catch (err) {
     return next(err);
   }

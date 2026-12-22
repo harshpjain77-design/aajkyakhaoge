@@ -19,58 +19,117 @@ import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SafeImage from '../components/SafeImage';
 
-function findFirstArray(node, matcher, depth = 0) {
-  if (!node || depth > 5) return [];
+const QUICK_SEARCHES = ['biryani', 'pizza', 'dosa', 'burger', 'thali', 'momos', 'north indian', 'desserts'];
+
+/**
+ * Deeply collects objects matching a predicate across arbitrarily nested Swiggy MCP payloads
+ * (handles plain arrays, `.info`, `.card.info`, `.data.cards[i]...`, and nested structures up to depth 14).
+ */
+function collectObjects(node, predicate, results = [], seen = new Set(), depth = 0) {
+  if (!node || depth > 14 || typeof node !== 'object') return results;
+  if (seen.has(node)) return results;
+  seen.add(node);
+
   if (Array.isArray(node)) {
-    if (node.length > 0 && node.some((item) => item && typeof item === 'object' && matcher(item))) {
-      return node;
-    }
     for (const el of node) {
-      const found = findFirstArray(el, matcher, depth + 1);
-      if (found.length > 0) return found;
+      collectObjects(el, predicate, results, seen, depth + 1);
     }
-    return [];
+    return results;
   }
-  if (typeof node === 'object') {
-    for (const val of Object.values(node)) {
-      const found = findFirstArray(val, matcher, depth + 1);
-      if (found.length > 0) return found;
+
+  // Check unwrapped Swiggy shapes first
+  const candidate = node.info && typeof node.info === 'object' ? node.info : node;
+  if (predicate(candidate)) {
+    results.push(candidate);
+    // Do not recurse into matched dish/restaurant to avoid double counting
+    return results;
+  }
+
+  for (const val of Object.values(node)) {
+    if (val && typeof val === 'object') {
+      collectObjects(val, predicate, results, seen, depth + 1);
     }
   }
-  return [];
+  return results;
 }
 
-function normalizeAddresses(data) {
-  const arr = findFirstArray(
-    data,
-    (o) =>
-      ('address_id' in o || 'addressId' in o || 'id' in o) &&
-      ('address' in o || 'address_line' in o || 'annotation' in o || 'formatted_address' in o)
-  );
-  return arr.map((a, idx) => ({
-    id: String(a.address_id ?? a.addressId ?? a.id ?? idx),
-    label: a.annotation || a.label || a.address_type || 'Saved Address',
-    text: a.formatted_address || a.address || a.address_line || a.addressLine || JSON.stringify(a),
-  }));
+function normalizeAddresses(payload) {
+  const data = payload?.data || payload?.raw || null;
+  const text = payload?.text || '';
+  const list = [];
+  const seenIds = new Set();
+
+  if (data) {
+    const found = collectObjects(
+      data,
+      (o) =>
+        Boolean(o.address_id || o.addressId || (o.id && (o.address || o.formatted_address || o.annotation || o.addressLine || o.address_line))) &&
+        !('cuisines' in o) &&
+        !('avgRating' in o)
+    );
+    for (const a of found) {
+      const id = String(a.address_id ?? a.addressId ?? a.id ?? '').trim();
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      list.push({
+        id,
+        label: a.annotation || a.label || a.address_type || 'Saved Address',
+        text:
+          a.formatted_address ||
+          a.address ||
+          a.address_line ||
+          a.addressLine ||
+          [a.flat_no, a.area, a.city].filter(Boolean).join(', ') ||
+          id,
+      });
+    }
+  }
+
+  // Fallback: extract addressId tokens if Swiggy returned markdown/plain text
+  if (list.length === 0 && text) {
+    const regex = /address[_]?id["']?\s*[:=]\s*["']?([A-Za-z0-9_-]{4,64})/gi;
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const id = match[1];
+      if (!seenIds.has(id)) {
+        seenIds.add(id);
+        list.push({ id, label: 'Address', text: `ID: ${id}` });
+      }
+    }
+  }
+
+  return list;
 }
 
-function normalizeRestaurants(data) {
-  const arr = findFirstArray(
+function normalizeRestaurants(payload) {
+  const data = payload?.data || payload?.raw || null;
+  if (!data) return [];
+  const found = collectObjects(
     data,
-    (o) =>
-      ('name' in o || 'restaurant_name' in o || 'restaurantName' in o) &&
-      ('id' in o ||
-        'restaurant_id' in o ||
-        'restaurantId' in o ||
+    (o) => {
+      const name = o.name || o.restaurant_name || o.restaurantName;
+      if (!name || typeof name !== 'string') return false;
+      const hasRestSignal =
         'cuisines' in o ||
         'avgRating' in o ||
         'avg_rating' in o ||
-        'rating' in o)
+        'cloudinaryImageId' in o ||
+        'restaurant_id' in o ||
+        'restaurantId' in o ||
+        'sla' in o ||
+        'costForTwo' in o ||
+        'areaName' in o;
+      const looksLikeDish = 'price' in o && !('cuisines' in o) && !('sla' in o);
+      return hasRestSignal && !looksLikeDish;
+    }
   );
-  return arr
-    .filter((o) => !('price' in o && !('cuisines' in o)))
-    .map((r, idx) => ({
-      id: String(r.restaurant_id ?? r.restaurantId ?? r.id ?? idx),
+
+  const dedup = new Map();
+  for (const r of found) {
+    const id = String(r.restaurant_id ?? r.restaurantId ?? r.id ?? r.name).trim();
+    if (!id || dedup.has(id)) continue;
+    dedup.set(id, {
+      id,
       name: r.name || r.restaurant_name || r.restaurantName || 'Restaurant',
       rating: r.avgRating ?? r.avg_rating ?? r.rating ?? null,
       cuisines: Array.isArray(r.cuisines)
@@ -78,7 +137,10 @@ function normalizeRestaurants(data) {
         : typeof r.cuisines === 'string'
         ? r.cuisines
         : '',
-      deliveryTime: r.sla?.deliveryTime ?? r.delivery_time ?? r.slaString ?? r.deliveryTime ?? '',
+      deliveryTime: r.sla?.deliveryTime
+        ? `${r.sla.deliveryTime} mins`
+        : r.sla?.slaString || r.delivery_time || r.slaString || r.deliveryTime || '',
+      costForTwo: r.costForTwo || r.cost_for_two || '',
       area: r.areaName ?? r.area ?? r.locality ?? '',
       image:
         r.imageUrl ||
@@ -86,40 +148,72 @@ function normalizeRestaurants(data) {
         (r.cloudinaryImageId
           ? `https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_660/${r.cloudinaryImageId}`
           : ''),
-    }));
+    });
+  }
+  return Array.from(dedup.values());
 }
 
-function normalizeMenuItems(data) {
-  const arr = findFirstArray(
+function normalizeMenuItems(payload) {
+  const data = payload?.data || payload?.raw || null;
+  if (!data) return [];
+  const found = collectObjects(
     data,
-    (o) =>
-      ('name' in o || 'item_name' in o) &&
-      ('price' in o || 'defaultPrice' in o || 'finalPrice' in o || 'price_in_rupees' in o)
+    (o) => {
+      const name = o.name || o.item_name || o.itemName;
+      if (!name || typeof name !== 'string') return false;
+      const hasPrice =
+        'price' in o ||
+        'defaultPrice' in o ||
+        'finalPrice' in o ||
+        'price_in_rupees' in o ||
+        'discountedPrice' in o;
+      return hasPrice && !('cuisines' in o);
+    }
   );
-  return arr.slice(0, 80).map((m, idx) => {
-    let price = m.price_in_rupees ?? m.finalPrice ?? m.defaultPrice ?? m.price ?? 0;
-    if (typeof price === 'number' && price > 1000 && !('price_in_rupees' in m)) {
+
+  const dedup = new Map();
+  for (const m of found) {
+    const name = m.name || m.item_name || m.itemName;
+    const id = String(m.id ?? m.item_id ?? m.itemId ?? name).trim();
+    if (!id || dedup.has(id)) continue;
+
+    let price =
+      m.price_in_rupees ??
+      m.discountedPrice ??
+      m.finalPrice ??
+      m.defaultPrice ??
+      m.price ??
+      0;
+    if (typeof price === 'string') price = Number(price.replace(/[^\d.]/g, '')) || 0;
+    // Swiggy often returns prices in paise (e.g. 24900 -> ₹249)
+    if (typeof price === 'number' && price >= 1000 && !('price_in_rupees' in m)) {
       price = Math.round(price / 100);
     }
-    return {
-      id: String(m.id ?? m.item_id ?? idx),
-      name: m.name || m.item_name || 'Dish',
+
+    const vegClassifier = String(m.itemAttribute?.vegClassifier || m.dietary_info || '').toUpperCase();
+    const isVeg =
+      m.isVeg === 1 ||
+      m.isVeg === true ||
+      m.veg === true ||
+      m.is_veg === true ||
+      vegClassifier === 'VEG';
+
+    dedup.set(id, {
+      id,
+      name,
       description: m.description || '',
       price: Number(price) || 0,
-      veg:
-        m.isVeg === 1 ||
-        m.isVeg === true ||
-        m.veg === true ||
-        String(m.itemAttribute?.vegClassifier || '').toUpperCase() === 'VEG',
-      category: m.category || '',
+      veg: isVeg,
+      category: m.category || m.categoryName || '',
       image:
         m.imageUrl ||
         m.image_url ||
         (m.imageId
           ? `https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_300/${m.imageId}`
           : ''),
-    };
-  });
+    });
+  }
+  return Array.from(dedup.values());
 }
 
 export default function SwiggyLivePage() {
@@ -132,8 +226,11 @@ export default function SwiggyLivePage() {
     serverUrl: 'https://mcp.swiggy.com/food',
     tools: [],
   });
+  const [addressesPayload, setAddressesPayload] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [manualAddressId, setManualAddressId] = useState('');
+
   const [query, setQuery] = useState('biryani');
   const [restaurantsPayload, setRestaurantsPayload] = useState(null);
   const [loadingRest, setLoadingRest] = useState(false);
@@ -142,13 +239,62 @@ export default function SwiggyLivePage() {
   const [menuPayload, setMenuPayload] = useState(null);
   const [loadingMenu, setLoadingMenu] = useState(false);
 
-  // Local Budget Filter on top of live Swiggy menus
   const [menuVegOnly, setMenuVegOnly] = useState(false);
   const [menuMaxBudget, setMenuMaxBudget] = useState('');
 
   const [showRaw, setShowRaw] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [error, setError] = useState('');
+
+  const activeAddressId = (manualAddressId || selectedAddressId || '').trim();
+
+  const runSearchRestaurants = useCallback(
+    async (addrId, searchTerm) => {
+      setError('');
+      setLoadingRest(true);
+      setSelectedRest(null);
+      setMenuPayload(null);
+      try {
+        const params = new URLSearchParams({ query: String(searchTerm || 'biryani').trim() });
+        if (addrId) params.set('addressId', addrId);
+        const data = await apiFetch(`/api/swiggy/restaurants?${params.toString()}`);
+        setRestaurantsPayload(data);
+        const parsed = normalizeRestaurants(data);
+        if (parsed.length === 0) {
+          // Auto-open raw view so user ALWAYS sees the actual Swiggy MCP response
+          setShowRaw(true);
+        }
+      } catch (err) {
+        setError(err.message || 'Could not search live restaurants.');
+      } finally {
+        setLoadingRest(false);
+      }
+    },
+    []
+  );
+
+  const loadAddresses = useCallback(
+    async ({ autoSearch = false } = {}) => {
+      try {
+        const res = await apiFetch('/api/swiggy/addresses');
+        setAddressesPayload(res);
+        const list = normalizeAddresses(res);
+        setAddresses(list);
+        if (list.length > 0) {
+          const firstId = list[0].id;
+          setSelectedAddressId((prev) => prev || firstId);
+          if (autoSearch) {
+            await runSearchRestaurants(firstId, 'biryani');
+          }
+        } else {
+          setShowRaw(true);
+        }
+      } catch (err) {
+        setError(err.message || 'Could not load Swiggy addresses.');
+      }
+    },
+    [runSearchRestaurants]
+  );
 
   const loadStatus = useCallback(async () => {
     try {
@@ -167,22 +313,11 @@ export default function SwiggyLivePage() {
     }
   }, []);
 
-  const loadAddresses = useCallback(async () => {
-    try {
-      const res = await apiFetch('/api/swiggy/addresses');
-      const list = normalizeAddresses(res.data || res.raw);
-      setAddresses(list);
-      if (list.length > 0) setSelectedAddressId((prev) => prev || list[0].id);
-    } catch (err) {
-      setError(err.message || 'Could not load Swiggy addresses.');
-    }
-  }, []);
-
   useEffect(() => {
     const flag = searchParams.get('swiggy');
     const msg = searchParams.get('message');
     if (flag === 'connected') {
-      toast('Connected to Live Swiggy MCP!', 'success');
+      toast('Connected to Live Swiggy MCP! Loading your saved addresses & nearby restaurants...', 'success');
       setSearchParams({}, { replace: true });
     } else if (flag === 'error') {
       setError(msg || 'Swiggy OAuth connection failed.');
@@ -190,7 +325,7 @@ export default function SwiggyLivePage() {
     }
 
     loadStatus().then((st) => {
-      if (st?.connected) loadAddresses();
+      if (st?.connected) loadAddresses({ autoSearch: true });
     });
   }, [loadStatus, loadAddresses, searchParams, setSearchParams, toast]);
 
@@ -203,29 +338,19 @@ export default function SwiggyLivePage() {
     await apiFetch('/api/swiggy/disconnect', { method: 'POST' });
     setStatus((s) => ({ ...s, connected: false, tools: [] }));
     setAddresses([]);
+    setAddressesPayload(null);
     setSelectedAddressId('');
+    setManualAddressId('');
     setRestaurantsPayload(null);
     setSelectedRest(null);
     setMenuPayload(null);
+    setShowRaw(false);
     toast('Disconnected Live Swiggy. Back to zero-auth mode.');
   };
 
-  const handleSearchRestaurants = async (e) => {
+  const handleSearchSubmit = async (e) => {
     if (e) e.preventDefault();
-    setError('');
-    setLoadingRest(true);
-    setSelectedRest(null);
-    setMenuPayload(null);
-    try {
-      const params = new URLSearchParams({ query: query.trim() || 'popular' });
-      if (selectedAddressId) params.set('addressId', selectedAddressId);
-      const data = await apiFetch(`/api/swiggy/restaurants?${params.toString()}`);
-      setRestaurantsPayload(data);
-    } catch (err) {
-      setError(err.message || 'Could not search live restaurants.');
-    } finally {
-      setLoadingRest(false);
-    }
+    await runSearchRestaurants(activeAddressId, query);
   };
 
   const handleOpenMenu = async (restaurant) => {
@@ -235,9 +360,12 @@ export default function SwiggyLivePage() {
     setLoadingMenu(true);
     try {
       const params = new URLSearchParams({ restaurantId: restaurant.id });
-      if (selectedAddressId) params.set('addressId', selectedAddressId);
+      if (activeAddressId) params.set('addressId', activeAddressId);
       const data = await apiFetch(`/api/swiggy/menu?${params.toString()}`);
       setMenuPayload(data);
+      if (normalizeMenuItems(data).length === 0) {
+        setShowRaw(true);
+      }
     } catch (err) {
       setError(err.message || 'Could not load live menu.');
     } finally {
@@ -245,21 +373,18 @@ export default function SwiggyLivePage() {
     }
   };
 
-  const liveRestaurants = useMemo(
-    () => (restaurantsPayload ? normalizeRestaurants(restaurantsPayload.data || restaurantsPayload.raw) : []),
-    [restaurantsPayload]
-  );
+  const liveRestaurants = useMemo(() => normalizeRestaurants(restaurantsPayload), [restaurantsPayload]);
+
+  const liveMenuAll = useMemo(() => normalizeMenuItems(menuPayload), [menuPayload]);
 
   const liveMenu = useMemo(() => {
-    if (!menuPayload) return [];
-    const base = normalizeMenuItems(menuPayload.data || menuPayload.raw);
     const max = Number(menuMaxBudget);
-    return base.filter((m) => {
+    return liveMenuAll.filter((m) => {
       if (menuVegOnly && !m.veg) return false;
       if (max > 0 && m.price > max) return false;
       return true;
     });
-  }, [menuPayload, menuVegOnly, menuMaxBudget]);
+  }, [liveMenuAll, menuVegOnly, menuMaxBudget]);
 
   return (
     <div className="container section" style={{ paddingBottom: 64 }}>
@@ -281,9 +406,9 @@ export default function SwiggyLivePage() {
               Connect <span>Live Swiggy</span> Restaurants &amp; Menus
             </h1>
             <p className="campus-promise">
-              The rest of this app stays <strong>100% zero-auth</strong>. Optionally sign in via Swiggy&apos;s
-              official MCP server (<code>mcp.swiggy.com/food</code>) with OAuth 2.1 + OTP to pull{' '}
-              <strong>real nearby restaurants &amp; live menus</strong> for your demo.
+              The rest of this app stays <strong>100% zero-auth</strong>. Sign in via Swiggy&apos;s
+              official MCP server (<code>mcp.swiggy.com/food</code>) with OAuth 2.1 + OTP to view{' '}
+              <strong>all real nearby restaurants &amp; live menus</strong> directly on this page.
             </p>
           </div>
 
@@ -328,10 +453,10 @@ export default function SwiggyLivePage() {
           </div>
           <div className="panel" style={{ marginBottom: 0 }}>
             <Code2 size={24} color="#1d4ed8" style={{ marginBottom: 10 }} />
-            <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Zero Scraping · Best of Both</h3>
+            <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Auto-Load After OTP</h3>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              Uses documented JSON-RPC 2.0 Streamable HTTP against the pre-whitelisted localhost
-              callback (<code>/api/swiggy/callback</code>). Disconnect anytime to return to zero-auth mode.
+              After verifying OTP, your saved Swiggy addresses and nearby restaurants load automatically
+              — click any restaurant to inspect its full live menu &amp; prices.
             </p>
           </div>
         </div>
@@ -364,46 +489,84 @@ export default function SwiggyLivePage() {
 
       {status.connected && (
         <>
-          <form className="panel" onSubmit={handleSearchRestaurants}>
+          <form className="panel" onSubmit={handleSearchSubmit}>
             <div className="buddy-form" style={{ alignItems: 'flex-end' }}>
-              <div className="field" style={{ flex: '1 1 250px', marginBottom: 0 }}>
+              <div className="field" style={{ flex: '1 1 260px', marginBottom: 0 }}>
                 <label>
                   <MapPin size={12} style={{ display: 'inline', marginRight: 4 }} />
                   Real Swiggy Saved Address
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <select value={selectedAddressId} onChange={(e) => setSelectedAddressId(e.target.value)} style={{ flex: 1 }}>
-                    {addresses.length === 0 && <option value="">No addresses parsed (click refresh)</option>}
+                  <select
+                    value={selectedAddressId}
+                    onChange={(e) => {
+                      setSelectedAddressId(e.target.value);
+                      setManualAddressId('');
+                      if (e.target.value) runSearchRestaurants(e.target.value, query);
+                    }}
+                    style={{ flex: 1 }}
+                  >
+                    {addresses.length === 0 && <option value="">No address ID parsed — inspect raw payload or enter manually</option>}
                     {addresses.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.label} — {a.text.slice(0, 48)}
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={loadAddresses} title="Reload Swiggy addresses">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => loadAddresses({ autoSearch: true })} title="Reload Swiggy addresses">
                     <RefreshCw size={15} />
                   </button>
                 </div>
               </div>
 
-              <div className="field" style={{ flex: '1.2 1 250px', marginBottom: 0 }}>
-                <label>Search real nearby restaurants / dishes</label>
+              <div className="field" style={{ flex: '1 1 220px', marginBottom: 0 }}>
+                <label>Search nearby restaurants / dishes</label>
                 <input
                   type="text"
-                  placeholder="Biryani, Pizza, Dosa, Dominos, Haldiram..."
+                  placeholder="biryani, pizza, dosa, burger, thali..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
 
               <button type="submit" className="btn btn-primary" style={{ height: 42 }} disabled={loadingRest}>
-                <Search size={16} /> {loadingRest ? 'Searching...' : 'Search Live'}
+                <Search size={16} /> {loadingRest ? 'Loading...' : 'Search Live'}
               </button>
+            </div>
+
+            {addresses.length === 0 && (
+              <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
+                <label>Manual addressId override (if your Swiggy address payload uses plain text)</label>
+                <input
+                  type="text"
+                  placeholder="Paste addressId from Raw Payload below..."
+                  value={manualAddressId}
+                  onChange={(e) => setManualAddressId(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="city-chips" style={{ marginTop: 12 }}>
+              {QUICK_SEARCHES.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  className={`city-chip ${query === term ? 'active' : ''}`}
+                  onClick={() => {
+                    setQuery(term);
+                    runSearchRestaurants(activeAddressId, term);
+                  }}
+                >
+                  {term}
+                </button>
+              ))}
             </div>
 
             <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Results fetched directly from your authenticated Swiggy MCP session.
+                {addresses.length > 0
+                  ? `Active addressId: ${activeAddressId}`
+                  : 'Waiting for saved Swiggy address ID — toggle Raw MCP Payload to inspect.'}
               </span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowRaw((r) => !r)}>
                 <Code2 size={14} /> {showRaw ? 'Hide' : 'Show'} Raw MCP Payload
@@ -411,13 +574,28 @@ export default function SwiggyLivePage() {
             </div>
           </form>
 
+          {showRaw && addressesPayload && addresses.length === 0 && (
+            <div className="panel">
+              <h3 className="panel-title">Raw Swiggy `get_addresses` Response</h3>
+              <pre style={{ margin: 0, background: '#f8fafc', color: '#0f172a', border: '1px solid var(--border)', padding: 14, borderRadius: 10, fontSize: 12, overflow: 'auto', maxHeight: 280 }}>
+                {JSON.stringify(addressesPayload.data || addressesPayload.text || addressesPayload.raw, null, 2)}
+              </pre>
+            </div>
+          )}
+
           {loadingRest && <div className="skeleton" style={{ height: 180, marginBottom: 20 }} />}
 
           {restaurantsPayload && !loadingRest && (
             <section style={{ marginBottom: 28 }}>
-              <h2 className="section-title" style={{ marginBottom: 14 }}>
-                Live Restaurants ({liveRestaurants.length})
-              </h2>
+              <div className="section-header" style={{ marginBottom: 14 }}>
+                <h2 className="section-title">
+                  Live Restaurants ({liveRestaurants.length})
+                </h2>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  via <code>{restaurantsPayload.toolUsed}</code> · query: <code>{restaurantsPayload.argsUsed?.query || query}</code>
+                </span>
+              </div>
+
               {liveRestaurants.length > 0 ? (
                 <div className="rest-grid">
                   {liveRestaurants.map((r) => (
@@ -449,7 +627,7 @@ export default function SwiggyLivePage() {
                         {r.cuisines && <p className="rest-cuisines">{r.cuisines}</p>}
                         {r.area && <p className="rest-area">{r.area}</p>}
                         <div style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: 'var(--brand-ink)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                          View Live Menu <ChevronRight size={14} />
+                          View All Dishes <ChevronRight size={14} />
                         </div>
                       </div>
                     </button>
@@ -457,27 +635,19 @@ export default function SwiggyLivePage() {
                 </div>
               ) : (
                 <div className="panel">
-                  <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
-                    Live response received via <code>{restaurantsPayload.toolUsed}</code>. Toggle{' '}
-                    <strong>Show Raw MCP Payload</strong> to inspect the exact response format.
-                  </p>
+                  <div className="demo-note" style={{ marginTop: 0 }}>
+                    Swiggy returned a response via <code>{restaurantsPayload.toolUsed}</code> that did not match standard card keys. Showing the live response below:
+                  </div>
+                  <pre style={{ marginTop: 12, background: '#f8fafc', color: '#0f172a', border: '1px solid var(--border)', padding: 14, borderRadius: 10, fontSize: 12, overflow: 'auto', maxHeight: 360 }}>
+                    {typeof (restaurantsPayload.data || restaurantsPayload.text) === 'string'
+                      ? restaurantsPayload.text
+                      : JSON.stringify(restaurantsPayload.data || restaurantsPayload.text || restaurantsPayload.raw, null, 2)}
+                  </pre>
                 </div>
               )}
 
-              {showRaw && (
-                <pre
-                  style={{
-                    marginTop: 14,
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    border: '1px solid var(--border)',
-                    padding: 16,
-                    borderRadius: 12,
-                    fontSize: 12,
-                    overflow: 'auto',
-                    maxHeight: 360,
-                  }}
-                >
+              {showRaw && liveRestaurants.length > 0 && (
+                <pre style={{ marginTop: 14, background: '#f8fafc', color: '#0f172a', border: '1px solid var(--border)', padding: 16, borderRadius: 12, fontSize: 12, overflow: 'auto', maxHeight: 360 }}>
                   {JSON.stringify(restaurantsPayload.data || restaurantsPayload.text || restaurantsPayload.raw, null, 2)}
                 </pre>
               )}
@@ -487,9 +657,16 @@ export default function SwiggyLivePage() {
           {selectedRest && (
             <section className="panel">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
-                <h2 className="panel-title" style={{ margin: 0 }}>
-                  Live Menu — {selectedRest.name}
-                </h2>
+                <div>
+                  <h2 className="panel-title" style={{ margin: 0 }}>
+                    Live Menu — {selectedRest.name} ({liveMenu.length} / {liveMenuAll.length} dishes)
+                  </h2>
+                  {menuPayload && (
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                      via <code>{menuPayload.toolUsed}</code>
+                    </div>
+                  )}
+                </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -516,7 +693,10 @@ export default function SwiggyLivePage() {
                 liveMenu.map((item) => (
                   <div key={item.id} className="campus-dish" style={{ paddingInline: 4 }}>
                     <div>
-                      <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
+                        {item.category && <span className="stock-note">{item.category}</span>}
+                      </div>
                       <h3 className="dish-name" style={{ marginTop: 6 }}>{item.name}</h3>
                       <div className="dish-price">{item.price > 0 ? `₹${item.price}` : 'Price in Swiggy payload'}</div>
                       {item.description && <p className="dish-desc">{item.description}</p>}
@@ -527,25 +707,18 @@ export default function SwiggyLivePage() {
                   </div>
                 ))
               ) : (
-                <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
-                  No menu items matched your filter, or inspect the response via <strong>Show Raw MCP Payload</strong>.
-                </p>
+                <div className="demo-note" style={{ marginTop: 0 }}>
+                  Menu response received via <code>{menuPayload?.toolUsed}</code>. Inspecting raw response below:
+                  <pre style={{ marginTop: 10, background: '#f8fafc', color: '#0f172a', border: '1px solid var(--border)', padding: 14, borderRadius: 10, fontSize: 12, overflow: 'auto', maxHeight: 360 }}>
+                    {typeof (menuPayload?.data || menuPayload?.text) === 'string'
+                      ? menuPayload?.text
+                      : JSON.stringify(menuPayload?.data || menuPayload?.text || menuPayload?.raw, null, 2)}
+                  </pre>
+                </div>
               )}
 
-              {showRaw && menuPayload && (
-                <pre
-                  style={{
-                    marginTop: 14,
-                    background: '#f8fafc',
-                    color: '#0f172a',
-                    border: '1px solid var(--border)',
-                    padding: 16,
-                    borderRadius: 12,
-                    fontSize: 12,
-                    overflow: 'auto',
-                    maxHeight: 360,
-                  }}
-                >
+              {showRaw && liveMenu.length > 0 && menuPayload && (
+                <pre style={{ marginTop: 14, background: '#f8fafc', color: '#0f172a', border: '1px solid var(--border)', padding: 16, borderRadius: 12, fontSize: 12, overflow: 'auto', maxHeight: 360 }}>
                   {JSON.stringify(menuPayload.data || menuPayload.text || menuPayload.raw, null, 2)}
                 </pre>
               )}
