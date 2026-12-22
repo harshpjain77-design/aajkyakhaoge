@@ -1,0 +1,61 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const path = require('path');
+const fs = require('fs');
+const { corsOrigins } = require('./config/env');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+
+const authRoutes = require('./routes/auth.routes');
+const restaurantsRoutes = require('./routes/restaurants.routes');
+const cartRoutes = require('./routes/cart.routes');
+const addressesRoutes = require('./routes/addresses.routes');
+const ordersRoutes = require('./routes/orders.routes');
+const favoritesRoutes = require('./routes/favorites.routes');
+
+const app = express();
+
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: false,
+  })
+);
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || corsOrigins.includes(origin) || corsOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '100kb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'aajkyakhaoge-api', timestamp: new Date().toISOString() });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/restaurants', restaurantsRoutes);
+app.use('/api/cart', cartRoutes);
+app.use('/api/addresses', addressesRoutes);
+app.use('/api/orders', ordersRoutes);
+app.use('/api/favorites', favoritesRoutes);
+
+// Serve built React frontend in production if present
+const clientDist = path.resolve(__dirname, '../../client/dist');
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    return res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+module.exports = app;

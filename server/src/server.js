@@ -1,12 +1,6 @@
-const connect = require("./configs/db")
+const { port } = require('./config/env');
+const app = require('./app');
 
-const app = require("./index")
-
-const port = process.env.PORT || 5000;
-
-
-app.listen(port, async (req, res) => {
-    await connect()
-
-    console.log(`Listening on PORT ${port}`)
-})
+app.listen(port, () => {
+  console.log(`AajKyaKhaoge API running on http://localhost:${port}`);
+});

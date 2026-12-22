@@ -1,1 +1,24 @@
-node_modules
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Build outputs
+client/dist/
+dist/
+
+# Environment files
+.env
+.env.local
+server/.env
+client/.env
+client/.env.local
+
+# Local runtime database (auto-seeded on startup)
+server/data/*.json
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

@@ -1,108 +1,136 @@
-# SwiggyClone
-Project to achieve the pixel perfect clone of Swiggy official website.
+# AajKyaKhaoge — Modern Swiggy-Inspired Food Delivery Platform
 
-# Swiggy 
+A full-stack **React 18 + Vite + Node.js/Express** food discovery and ordering application inspired by Swiggy. This repository started as a legacy 2022 student MERN prototype and was rebuilt to fix security flaws, remove broken external dependencies, and implement a complete end-to-end ordering workflow.
 
-Sweggy.ml is the clone of Swiggy.com (Swiggy is India's largest and highest-valued online food ordering and delivery platform. 
+---
 
-## Built With
+## Key Features
 
-  - React
-  - Redux
-  - Hooks
-  - Bootstrap
-  - Material UI
-  - Nodejs
-  - HTML 5 and CSS 3.
-  - Font awesome.
-  - MongoDB
-  - Express
-  - AWS
-  - Mapbox API
-  
+### Discovery & Browsing
+- **City Selection & Filtering**: Switch between **Bengaluru, Mumbai, Delhi NCR, Hyderabad, Pune**, or browse all cities.
+- **Cuisine Carousel**: Tap cuisines (`Biryani`, `Pizza`, `Burgers`, `South Indian`, `Chinese`, `Desserts`, etc.) to filter live.
+- **Rich Restaurant & Menu Hierarchy**: 12 curated restaurants with categorized menus, veg/non-veg indicators, bestseller tags, ratings, delivery times, and realistic dish descriptions.
+- **Smart Filters & Sorting**: Pure Veg, Fast Delivery (≤25 min), Ratings 4.5+, Offers, Sort by Relevance / Rating / Delivery Time / Cost.
+- **Global Search**: Debounced search across **both dishes and restaurants**, with direct `ADD` buttons from dish results.
+- **In-Menu Search & Collapsible Categories**: Search within any restaurant menu and toggle Veg Only / Bestseller.
+- **Saved Favorites**: Heart restaurants to save them per user account.
 
+### Cart, Coupons & Checkout
+- **Authenticated Per-User Cart**: Server-backed cart persisted per user account.
+- **Single-Restaurant Cart Rule**: Adding a dish from a different restaurant prompts a confirmation modal to replace the cart (`409 DIFFERENT_RESTAURANT`).
+- **Server-Side Billing**: Item total, delivery fee (free above ₹499), platform fee, 5% GST, coupon discounts, and `TO PAY` are always computed on the server.
+- **Real Promo Codes**:
+  - `SWIGGY50` — 50% off up to ₹100 (min order ₹199)
+  - `WELCOME100` — Flat ₹100 off (min order ₹299)
+  - `FREEDEL` — Free delivery (min order ₹149)
+  - `FEAST20` — 20% off up to ₹150 (min order ₹499)
+- **Address Book**: Add, select, and delete saved delivery addresses (`Home`, `Work`, `Other`).
 
-# Landing Page
-The User/Customer can search for his/her location here & can find restaurants in their locality
-![2022-01-23](https://user-images.githubusercontent.com/86356397/150675541-13f7698e-92de-4151-b987-2fb8a290610f.png)
+### Orders & Live Tracking
+- **Persisted Order History**: Real orders stored per user with unique IDs (`AKK-XXXXXX`).
+- **Simulated Live Order Tracking**: Auto-polling status timeline (`Order Placed` → `Confirmed` → `Preparing` → `Out for Delivery` → `Delivered`) that progresses automatically over ~90 seconds for demo walkthroughs.
+- **Order Cancellation & 1-Click Reorder**: Cancel orders while in `PLACED` or `CONFIRMED` stage, or reorder past meals straight back into the cart.
 
+### Security Fixes (vs. Legacy Template)
+- Removed hardcoded MongoDB Atlas credentials from source code.
+- Replaced plaintext passwords and phone-only login with **`bcryptjs` password hashing**, **JWT authentication**, and `requireAuth` middleware on all private endpoints (`/api/auth/me`, `/api/cart`, `/api/addresses`, `/api/orders`, `/api/favorites`).
+- Removed exposed endpoints (`GET /user/register` dumping all users and global unauthenticated `GET /cart`).
+- Added **`helmet`**, configurable **CORS allowlist**, **rate limiting** on auth routes, and **`zod`** request validation.
+- Removed dead 2022 Swiggy Cloudinary links (404) and hardcoded Render URLs in favor of env-configurable API base URLs and verified food photography with SVG fallbacks.
 
-# Restaurant Page
-The user can view restaurants of different categories here & can filter them according to his/her needs (Eg. By Pricing, By ratings, etc.)
+---
 
-![2022-01-23 (2)](https://user-images.githubusercontent.com/86356397/150675573-58a56d7c-dd76-4740-a5d8-7edc2a638a74.png)
+## Tech Stack
 
+- **Frontend (`client/`)**: React 18, Vite 6, React Router 6, Lucide Icons, modular CSS design system
+- **Backend (`server/`)**: Node.js (≥18), Express 4, `bcryptjs`, `jsonwebtoken`, `zod`, `helmet`, `cors`, `express-rate-limit`
+- **Persistence**: Zero-config atomic JSON file store (`server/data/store.json`, auto-seeded on first run; gitignored). No external database credentials required to run locally.
+- **Testing**: Built-in `node:test` + `node:assert` API integration test suite
 
+---
 
-# MenuItem Page
-On this page, the user can select different dishes available in the selected restaurant & can add & edit them in the cart accordingly.
-
-![2022-01-23 (1)](https://user-images.githubusercontent.com/86356397/150675577-eb2cd625-3ab5-41dd-80fd-348db658a994.png)
-
-
-# Cart Page
-The user can see his/her previous orders here with all the details( like timing, Restaurant detail, dished & their prices, etc.
-![2022-01-23 (3)](https://user-images.githubusercontent.com/86356397/150675585-de1dc538-b685-483b-99b8-ef4257239a47.png)
-
-
-On successful Payment, the Orders will be added to your previous orders list.
-
-
-## Getting Started
-
-**Just fork it and feel free to use it.**
-
-To get a local copy up and running follow these simple example steps.
+## Quick Start
 
 ### Prerequisites
+- Node.js **18+** and npm **9+**
 
-Having a web browser, code editor and git.
+### 1. Install Dependencies
+```bash
+npm run install:all
+```
 
-### Install
+### 2. Run in Development (Backend + Frontend)
+```bash
+npm run dev
+```
+- Frontend: `http://localhost:5173` (proxies `/api` to port `5000`)
+- Backend API: `http://localhost:5000`
 
-Just fork it and you are good to go.
+*(Or run separately with `npm run dev:server` and `npm run dev:client`.)*
 
-## Authors
+### 3. Run Automated API Tests
+```bash
+npm test
+```
 
-👤 **Ankit Mishra**
+### 4. Production Build & Single-Server Run
+```bash
+npm run build
+npm start
+```
+In production, Express automatically serves the built `client/dist` bundle alongside `/api/*`. Set `JWT_SECRET` in `server/.env` (required when `NODE_ENV=production`).
 
-- Github: [@Ankit Mishra](https://github.com/Ankit-Mishra07)
-- Linkedin: [Ankit Mishra](https://www.linkedin.com/in/ankit-mishra07/)
-- Email: (ankitmi468@gmail.com)
+---
 
-👤 **Shubham Srivastava**
+## Demo Account
 
-- Github: [@Shubham Srivastava](https://github.com/NoobDev008)
-- Linkedin: [Shubham Srivastava](https://www.linkedin.com/in/developershubham008/)
-- Email: (shubhamsri0807@gmail.com)
+A seeded demo account is created automatically on first run:
+- **Email:** `demo@aajkyakhaoge.in`
+- **Mobile:** `9999999999`
+- **Password:** `Demo@1234`
 
-👤 **Vipul Chodhari**
+You can also click **Autofill Demo Credentials** inside the Login drawer or register a brand-new account.
 
-- Github: [@Vipul Chodhari](https://github.com/Vipchoudhary13)
-- Linkedin: [Vipul Chodhari](http://www.linkedin.com/in/vipul-chodhari)
-- Email: (vipulchoudhary1995@gmail.com)
+---
 
-👤 **Surendra Yadav**
+## API Overview
 
-- Github: [@Surendra Yadav](https://github.com/Surendra9129)
-- Linkedin: [Surendra Yadav](https://www.linkedin.com/in/surendra-yadav-75812b1a1/)
-- Email: (surendrayadav91296@gmail.com)
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | API health check |
+| `POST` | `/api/auth/register` | Public | Register a new user (returns JWT) |
+| `POST` | `/api/auth/login` | Public | Login with email/mobile + password |
+| `GET` | `/api/auth/me` | JWT | Current authenticated user |
+| `GET` | `/api/restaurants` | Public | Filter & sort restaurants (`city`, `cuisine`, `veg`, `rating`, `fastDelivery`, `hasOffers`, `sort`, `q`) |
+| `GET` | `/api/restaurants/search` | Public | Search both restaurants and dishes |
+| `GET` | `/api/restaurants/:idOrSlug` | Public | Restaurant detail + categorized menu + offers |
+| `GET` | `/api/restaurants/meta/cities` | Public | Supported cities & areas |
+| `GET` | `/api/restaurants/meta/cuisines` | Public | Cuisine carousel items |
+| `GET` | `/api/restaurants/meta/coupons` | Public | Available promo codes |
+| `GET` | `/api/cart` | JWT | Get user's cart + server-computed bill |
+| `POST` | `/api/cart/items` | JWT | Add item (`replaceCart: true` to switch restaurant) |
+| `PATCH` | `/api/cart/items/:itemId` | JWT | Update item quantity |
+| `DELETE` | `/api/cart/items/:itemId` | JWT | Remove item from cart |
+| `DELETE` | `/api/cart` | JWT | Clear cart |
+| `POST` | `/api/cart/coupon` | JWT | Validate & apply promo code |
+| `DELETE` | `/api/cart/coupon` | JWT | Remove applied promo code |
+| `GET` / `POST` | `/api/addresses` | JWT | List or add saved delivery addresses |
+| `PUT` / `DELETE` | `/api/addresses/:id` | JWT | Update or delete saved address |
+| `GET` / `POST` | `/api/orders` | JWT | List order history or place new order |
+| `GET` | `/api/orders/:id` | JWT | Get order details + live tracking status |
+| `POST` | `/api/orders/:id/cancel` | JWT | Cancel order before preparation begins |
+| `POST` | `/api/orders/:id/reorder` | JWT | Restore past order items into cart |
+| `GET` | `/api/favorites` | JWT | List saved favorite restaurants |
+| `POST` | `/api/favorites/:restaurantId` | JWT | Toggle favorite restaurant |
 
-- 👤 **Amar Jyoti Patra**
+---
 
-- Github: [@SAmar Jyoti Patra](http://www.github.com/amarjyotipatra)
-- Linkedin: [Amar Jyoti Patrav](https://www.linkedin.com/in/amar-jyoti-patra-28a610207/)
-- Email: (surendrayadav91296@gmail.com)
+## Limitations / Demo Notes
+- **Payments are simulated**: No real payment gateway (Razorpay/Stripe) is connected; online payment methods record `DEMO_PAID` for demonstration.
+- **Delivery tracking is simulated**: Order status advances based on elapsed time rather than real courier GPS.
+- **Local JSON persistence**: Data is saved to `server/data/store.json`. For multi-instance cloud deployments, replace `server/src/db/store.js` with MongoDB or PostgreSQL.
 
-## 🤝 Contributing
+---
 
-Contributions, issues and feature requests are welcome!
-
-
-## Show your support
-
-Give a ⭐️ if you like this project !
-
-## Acknowledgments
-
-- We take all the responsiblity for every signle line of code. The desgin is inspired from Swiggy.
+## License / Credits
+Originally forked from a 2022 student MERN prototype and thoroughly modernized as **AajKyaKhaoge v2**. Food imagery served via Unsplash. Not affiliated with Swiggy.
