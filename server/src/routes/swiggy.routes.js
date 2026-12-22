@@ -70,12 +70,12 @@ function getRedirectUri(req) {
 }
 
 router.get('/status', async (req, res) => {
-  const { session } = getSessionFromReq(req);
+  const { sid, session } = getSessionFromReq(req);
   if (!session) {
     return res.json({
       connected: false,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       tools: [],
     });
   }
@@ -84,7 +84,7 @@ router.get('/status', async (req, res) => {
     return res.json({
       connected: true,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       toolsCount: tools.length,
       tools: tools.map((t) => ({
         name: t.name,
@@ -93,10 +93,22 @@ router.get('/status', async (req, res) => {
       })),
     });
   } catch (err) {
+    console.error(`[swiggy/status] sid=${sid ? 'present' : 'none'} err=${err.status || 500} ${err.message}`);
+    // Keep connected=true on 429 rate-limit so user isn't forced back through OTP!
+    if (err.status === 429) {
+      return res.json({
+        connected: true,
+        rateLimited: true,
+        serverUrl: swiggy.SWIGGY_FOOD_URL,
+        redirectUri: getRedirectUri(req),
+        error: err.message,
+        tools: [],
+      });
+    }
     return res.json({
       connected: false,
       serverUrl: swiggy.SWIGGY_FOOD_URL,
-      redirectUri: getRedirectUri(),
+      redirectUri: getRedirectUri(req),
       error: err.message,
       tools: [],
     });
@@ -107,12 +119,14 @@ router.get('/connect', async (req, res, next) => {
   try {
     const returnTo = resolveReturnTo(req.query.returnOrigin || req.headers.origin, req.query.returnPath);
     const redirectUri = getRedirectUri(req);
+    console.log(`[swiggy/connect] redirectUri=${redirectUri} returnTo=${returnTo}`);
     const authUrl = await swiggy.buildAuthorizationUrl({ redirectUri, returnTo });
     if (req.query.mode === 'json') {
       return res.json({ authUrl, redirectUri, returnTo });
     }
     return res.redirect(authUrl);
   } catch (err) {
+    console.error(`[swiggy/connect] error=${err.message}`);
     return next(err);
   }
 });
@@ -122,9 +136,11 @@ router.get('/callback', async (req, res) => {
   const fallbackBase = `http://localhost:${port}/live`;
 
   if (error) {
+    console.error(`[swiggy/callback] oauth error=${error} desc=${desc || ''}`);
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent(desc || error)}`);
   }
   if (!code || !state) {
+    console.error('[swiggy/callback] missing code or state');
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent('Missing authorization code.')}`);
   }
 
@@ -133,12 +149,14 @@ router.get('/callback', async (req, res) => {
       code: String(code),
       state: String(state),
     });
+    console.log(`[swiggy/callback] success -> redirecting to ${returnTo}`);
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`
     );
     return res.redirect(`${returnTo}?swiggy=connected`);
   } catch (err) {
+    console.error(`[swiggy/callback] exchange error=${err.message}`);
     return res.redirect(`${fallbackBase}?swiggy=error&message=${encodeURIComponent(err.message)}`);
   }
 });

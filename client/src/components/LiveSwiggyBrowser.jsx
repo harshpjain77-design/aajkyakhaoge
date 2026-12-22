@@ -153,6 +153,7 @@ export default function LiveSwiggyBrowser({
     try {
       const d = await apiFetch('/api/swiggy/status');
       setStatus({ loading: false, ...d });
+      if (d.error) setError(d.error);
       onStatusChangeRef.current?.(Boolean(d.connected), d.tools || []);
       return d;
     } catch (err) {
@@ -272,6 +273,11 @@ export default function LiveSwiggyBrowser({
   if (!status.connected) {
     return (
       <div className="panel" style={{ textAlign: 'center', padding: '32px 20px' }}>
+        {error && (
+          <div className="error-banner" style={{ textAlign: 'left', marginBottom: 16 }}>
+            {error}
+          </div>
+        )}
         <h3 style={{ margin: '0 0 8px', fontSize: 19, fontWeight: 800 }}>
           Connect Live Swiggy Restaurants
         </h3>
