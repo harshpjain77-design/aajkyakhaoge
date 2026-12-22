@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -125,6 +125,8 @@ export default function BudgetBuddyPage() {
       nextSlotId = slotId,
       trackSearch = true,
     } = {}) => {
+      const normalizedBudget = Number(nextBudget) || 150;
+      lastSearchedRef.current = { budget: normalizedBudget, diet: nextDiet, slotId: nextSlotId };
       setSearching(true);
       try {
         const data = await apiFetch('/api/campus/budget-buddy', {
@@ -133,7 +135,7 @@ export default function BudgetBuddyPage() {
             query: nextQuery,
             slotId: nextSlotId,
             diet: nextDiet,
-            budget: Number(nextBudget) || 150,
+            budget: normalizedBudget,
             mood: nextMood,
             trackSearch,
           },
@@ -151,6 +153,8 @@ export default function BudgetBuddyPage() {
     [budget, diet, mood, query, slotId, toast]
   );
 
+  const lastSearchedRef = useRef({ budget: null, diet: null, slotId: null });
+
   // Silent initial preview (does not inflate search-to-order metric)
   useEffect(() => {
     if (!loading && overview) {
@@ -158,6 +162,19 @@ export default function BudgetBuddyPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, slotId]);
+
+  // Auto-refresh meals smoothly when dragging the budget slider or typing a new budget
+  useEffect(() => {
+    if (loading || !overview) return;
+    const numericBudget = Number(budget);
+    if (!Number.isFinite(numericBudget) || numericBudget < 50 || numericBudget > 1000) return;
+    if (lastSearchedRef.current.budget === numericBudget) return;
+    const timer = setTimeout(() => {
+      runSearch({ nextBudget: numericBudget, trackSearch: false });
+    }, 180);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [budget, loading, overview]);
 
   const activeSlot = useMemo(
     () => overview?.slots?.find((s) => s.id === slotId) || overview?.slots?.[1],
@@ -450,21 +467,30 @@ export default function BudgetBuddyPage() {
                     <button
                       type="button"
                       className={`bb-diet-btn ${diet === 'any' ? 'active' : ''}`}
-                      onClick={() => setDiet('any')}
+                      onClick={() => {
+                        setDiet('any');
+                        runSearch({ nextDiet: 'any', trackSearch: true });
+                      }}
                     >
                       Any
                     </button>
                     <button
                       type="button"
                       className={`bb-diet-btn veg ${diet === 'veg' ? 'active' : ''}`}
-                      onClick={() => setDiet('veg')}
+                      onClick={() => {
+                        setDiet('veg');
+                        runSearch({ nextDiet: 'veg', trackSearch: true });
+                      }}
                     >
                       <span className="diet-mark" /> Veg
                     </button>
                     <button
                       type="button"
                       className={`bb-diet-btn non-veg ${diet === 'non-veg' ? 'active' : ''}`}
-                      onClick={() => setDiet('non-veg')}
+                      onClick={() => {
+                        setDiet('non-veg');
+                        runSearch({ nextDiet: 'non-veg', trackSearch: true });
+                      }}
                     >
                       <span className="diet-mark non-veg" /> Non-Veg
                     </button>

@@ -308,3 +308,26 @@ test('Budget Buddy optional weekly budget and search-to-order conversion trackin
   assert.equal(statsRes.data.weeklyBudgetStatus.spentThisWeek, ord.data.order.bill.toPay);
   assert.equal(statsRes.data.weeklyBudgetStatus.remainingThisWeek, 600 - ord.data.order.bill.toPay);
 });
+
+test('Budget Buddy surfaces newly unlocked higher-tier meals when budget increases', () => {
+  const slot = { ...SLOTS[1], isOpen: true };
+  const items = getAllCampusItems();
+  const res150 = recommendBudgetMeals({
+    items,
+    slot,
+    dietOverride: 'veg',
+    budgetOverride: 150,
+  });
+  const res240 = recommendBudgetMeals({
+    items,
+    slot,
+    dietOverride: 'veg',
+    budgetOverride: 240,
+  });
+
+  assert.ok(res240.totalMatches > res150.totalMatches, 'Higher budget should unlock more matches');
+  const hasUpgradedTopPick = res240.allSuggestions
+    .slice(0, 6)
+    .some((item) => item.priceBreakdown.allInTotal > 150);
+  assert.equal(hasUpgradedTopPick, true, 'Top picks at ₹240 should include newly unlocked >₹150 meals');
+});

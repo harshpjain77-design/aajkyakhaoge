@@ -163,11 +163,21 @@ function recommendBudgetMeals({
       if (item.onTimeRate >= 93) reasons.unshift(`${item.onTimeRate}% on-time`);
     }
 
-    // Value headroom inside budget (keeps student saving)
+    // Value headroom on tight budgets vs surfacing fuller meals when the student raises their budget
     const saved = maxBudget - priceBreakdown.allInTotal;
-    score += Math.min(18, Math.round(saved * 0.35));
-    if (saved >= 20) {
-      reasons.push(`saves ₹${saved} under budget`);
+    if (maxBudget <= 150) {
+      score += Math.min(18, Math.round(saved * 0.35));
+      if (saved >= 20) {
+        reasons.push(`saves ₹${saved} under budget`);
+      }
+    } else {
+      const budgetRatio = maxBudget > 0 ? priceBreakdown.allInTotal / maxBudget : 0;
+      score += Math.round(budgetRatio * 28);
+      if (priceBreakdown.allInTotal > 150) {
+        reasons.unshift(`unlocked under ₹${maxBudget}`);
+      } else if (saved >= 20) {
+        reasons.push(`saves ₹${saved} under budget`);
+      }
     }
 
     // On-time reliability
@@ -209,7 +219,12 @@ function recommendBudgetMeals({
     };
   });
 
-  scored.sort((a, b) => b.score - a.score || a.priceBreakdown.allInTotal - b.priceBreakdown.allInTotal);
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return maxBudget > 150
+      ? b.priceBreakdown.allInTotal - a.priceBreakdown.allInTotal
+      : a.priceBreakdown.allInTotal - b.priceBreakdown.allInTotal;
+  });
 
   // Step 3: Return strictly top 3 options (never invent unavailable dishes!)
   const top3 = scored.slice(0, 3);

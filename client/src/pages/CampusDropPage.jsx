@@ -136,8 +136,10 @@ export default function CampusDropPage() {
     [specialsData, bundledSpecialId]
   );
 
-  const runBudgetBuddy = async (customQuery, trackSearch = true) => {
+  const runBudgetBuddy = async (customQuery, trackSearch = true, nextBudget, nextDiet) => {
     const q = customQuery !== undefined ? customQuery : buddyQuery;
+    const effectiveBudget = nextBudget !== undefined ? Number(nextBudget) : Number(buddyBudget);
+    const effectiveDiet = nextDiet !== undefined ? nextDiet : buddyDiet;
     setBuddyLoading(true);
     try {
       const data = await apiFetch('/api/campus/budget-buddy', {
@@ -145,8 +147,8 @@ export default function CampusDropPage() {
         body: {
           query: q,
           slotId: selectedSlotId,
-          diet: buddyDiet,
-          budget: Number(buddyBudget) || undefined,
+          diet: effectiveDiet,
+          budget: effectiveBudget || undefined,
           trackSearch,
         },
       });
@@ -423,7 +425,11 @@ export default function CampusDropPage() {
           <select
             className="buddy-input cd-buddy-select"
             value={buddyDiet}
-            onChange={(e) => setBuddyDiet(e.target.value)}
+            onChange={(e) => {
+              const nextDiet = e.target.value;
+              setBuddyDiet(nextDiet);
+              runBudgetBuddy(undefined, true, undefined, nextDiet);
+            }}
             aria-label="Diet preference"
           >
             <option value="auto">Auto Diet</option>
@@ -437,7 +443,13 @@ export default function CampusDropPage() {
             max={500}
             className="buddy-input cd-buddy-budget"
             value={buddyBudget}
-            onChange={(e) => setBuddyBudget(Number(e.target.value))}
+            onChange={(e) => {
+              const nextVal = Number(e.target.value);
+              setBuddyBudget(nextVal);
+              if (nextVal >= 60 && nextVal <= 500) {
+                runBudgetBuddy(undefined, false, nextVal);
+              }
+            }}
             aria-label="Max all-in budget"
           />
           <button type="submit" className="btn btn-primary" disabled={buddyLoading}>
@@ -455,8 +467,9 @@ export default function CampusDropPage() {
               onClick={() => {
                 setBuddyQuery(p);
                 const m = p.match(/(\d{2,3})/);
-                if (m) setBuddyBudget(Number(m[1]));
-                runBudgetBuddy(p);
+                const parsedBudget = m ? Number(m[1]) : undefined;
+                if (parsedBudget) setBuddyBudget(parsedBudget);
+                runBudgetBuddy(p, true, parsedBudget);
               }}
             >
               {p}
