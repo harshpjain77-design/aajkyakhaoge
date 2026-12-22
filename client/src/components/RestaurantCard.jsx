@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Star } from 'lucide-react';
+import { Heart, Star, Wallet } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import SafeImage from './SafeImage';
 
 export default function RestaurantCard({ restaurant }) {
   const { favoriteIds, toggleFavorite } = useApp();
   const isFav = favoriteIds.includes(restaurant.id);
+  const summary = restaurant.allInSummary;
 
   return (
     <article className="rest-card">
@@ -47,6 +48,15 @@ export default function RestaurantCard({ restaurant }) {
         <p className="rest-area">
           {restaurant.area}, {restaurant.city}
         </p>
+
+        {summary && summary.minAllIn !== null && (
+          <div className="rest-allin-pill">
+            <Wallet size={12} />
+            {summary.maxTotal
+              ? `${summary.matchingCount} option${summary.matchingCount === 1 ? '' : 's'} ≤ ₹${summary.maxTotal} · from ₹${summary.minAllIn}`
+              : `From ₹${summary.minAllIn} all-in (${summary.fulfillmentMethod === 'PICKUP' ? 'Pickup' : summary.fulfillmentMethod === 'DROP' ? 'Campus Drop' : 'Delivery'})`}
+          </div>
+        )}
       </Link>
     </article>
   );

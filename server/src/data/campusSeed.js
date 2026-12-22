@@ -531,6 +531,99 @@ const UNIT_ECONOMICS_ASSUMPTIONS = {
   benchmarkFy26ContributionMarginPct: 7.5,
 };
 
+const MEAL_PLAN_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+const MEAL_PLAN_POLICY = {
+  lunchCutoff: '11:30 AM (same day)',
+  dinnerCutoff: '7:30 PM (same day)',
+  lunchPrepWindow: '11:45 AM – 12:10 PM (Drop: 12:30 PM)',
+  dinnerPrepWindow: '7:45 PM – 8:10 PM (Drop: 8:30 PM)',
+  safetyGuarantee:
+    'Meals are freshly cooked only inside the normal operating window after cut-off. Subscriptions never trigger advance preparation or unsafe holding.',
+  skipPolicy: 'Skip any upcoming meal day before the published cut-off for 100% credit/refund of that meal.',
+  pausePolicy: 'Pause your plan anytime; paused days stop kitchen commitments and extend/refund cleanly.',
+  cancelPolicy: 'Cancel anytime for a pro-rata refund of all remaining uncommitted meals.',
+};
+
+// Small curated set of 3 affordable meal plans using upstream real Indian brands (Section 6.4)
+const MEAL_PLAN_CATALOG = [
+  {
+    id: 'plan-annapurna',
+    partnerId: 'cp-haldirams',
+    restaurantName: "Haldiram's",
+    name: 'Homestyle Tiffin Rotation',
+    tagline: 'Pure veg dal, rajma, chole & phulkas — cooked fresh in batch windows.',
+    veg: true,
+    onTimeRate: 96,
+    image: img('photo-1606491956689-2ea866880c84'),
+    pricing: {
+      LUNCH: 95,
+      DINNER: 95,
+      BOTH: 90,
+    },
+    dropFeePerMeal: 7,
+    rotation: {
+      MON: { LUNCH: 'Rajma Chawal Bowl', DINNER: 'Dal Makhani & Rice Bowl' },
+      TUE: { LUNCH: 'Chole Bhature (2 pcs)', DINNER: 'Dal Tadka & 3 Phulka Box' },
+      WED: { LUNCH: 'Kadhi Chawal & Papad Bowl', DINNER: 'Rajma Chawal Bowl' },
+      THU: { LUNCH: 'Dal Makhani & Rice Bowl', DINNER: 'Chole Bhature (2 pcs)' },
+      FRI: { LUNCH: 'Paneer Bhurji & 2 Paratha Meal', DINNER: 'Dal Makhani & Rice Bowl' },
+      SAT: { LUNCH: 'Special Veg Pulao & Raita Box', DINNER: 'Rajma Chawal Bowl' },
+      SUN: { LUNCH: 'Chef Homestyle Mini Thali', DINNER: 'Light Khichdi & Kadhi Comfort Box' },
+    },
+  },
+  {
+    id: 'plan-dakshin',
+    partnerId: 'cp-mtr',
+    restaurantName: 'MTR (Mavalli Tiffin Rooms)',
+    name: 'South Indian Light Tiffin',
+    tagline: 'Fast-prep pure veg dosa, rava idli, bisi bele bath & curd rice bowls.',
+    veg: true,
+    onTimeRate: 97,
+    image: img('photo-1668236543090-82eba5ee5976'),
+    pricing: {
+      LUNCH: 89,
+      DINNER: 89,
+      BOTH: 85,
+    },
+    dropFeePerMeal: 7,
+    rotation: {
+      MON: { LUNCH: 'Curd Rice & Lemon Rice Combo', DINNER: 'Masala Dosa' },
+      TUE: { LUNCH: 'Bisi Bele Bath', DINNER: 'Rava Idli (2 pcs) + Vada' },
+      WED: { LUNCH: 'Lemon Rice & Poriyal Box', DINNER: 'Masala Dosa' },
+      THU: { LUNCH: 'Curd Rice & Lemon Rice Combo', DINNER: 'Rava Idli (2 pcs) + Vada' },
+      FRI: { LUNCH: 'Bisi Bele Bath', DINNER: 'Set Dosa (3 pcs) & Kurma' },
+      SAT: { LUNCH: 'Mini South Indian Variety Rice', DINNER: 'Rava Idli (2 pcs) + Vada' },
+      SUN: { LUNCH: 'Veg Pulao & Coconut Raita', DINNER: 'Masala Dosa' },
+    },
+  },
+  {
+    id: 'plan-deccan',
+    partnerId: 'cp-meghana',
+    restaurantName: 'Meghana Foods',
+    name: 'Protein & Rice Bowl Plan',
+    tagline: 'Filling high-protein egg, chicken & paneer biryani bowls for hostel schedules.',
+    veg: false,
+    onTimeRate: 93,
+    image: img('photo-1603894584373-5ac82b2ae398'),
+    pricing: {
+      LUNCH: 119,
+      DINNER: 119,
+      BOTH: 114,
+    },
+    dropFeePerMeal: 7,
+    rotation: {
+      MON: { LUNCH: 'Andhra Chicken Curry & Rice', DINNER: 'Egg Dum Biryani' },
+      TUE: { LUNCH: 'Paneer & Veg Biryani Box', DINNER: 'Andhra Chicken Curry & Rice' },
+      WED: { LUNCH: 'Egg Dum Biryani', DINNER: 'Chicken Dum Biryani (Mini Pack)' },
+      THU: { LUNCH: 'Andhra Chicken Curry & Rice', DINNER: 'Paneer & Veg Biryani Box' },
+      FRI: { LUNCH: 'Chicken Dum Biryani (Mini Pack)', DINNER: 'Egg Dum Biryani' },
+      SAT: { LUNCH: 'Andhra Chicken Curry & Rice', DINNER: 'Paneer & Veg Biryani Box' },
+      SUN: { LUNCH: 'Egg Dum Biryani', DINNER: 'Chicken Dum Biryani (Mini Pack)' },
+    },
+  },
+];
+
 function createCampusSeedData() {
   const now = new Date();
   const earlier1 = new Date(now.getTime() - 1000 * 60 * 60 * 24).toISOString();
@@ -540,6 +633,7 @@ function createCampusSeedData() {
     students: {},
     slotCarts: {},
     campusOrders: [],
+    mealPlans: [],
     menuVotes: Object.fromEntries(MENU_VOTE_ITEMS.map((i) => [i.id, i.initialVotes])),
     userVotes: {},
     itemRatings: {
@@ -555,6 +649,14 @@ function createCampusSeedData() {
       { id: 'seed-3', slotId: 'dinner-2030', hostelId: 'hostel-b', restaurantId: 'cp-wow-momo', orderCount: 2, createdAt: earlier2 },
       { id: 'seed-4', slotId: 'lunch-1230', hostelId: 'hostel-b', restaurantId: 'cp-mtr', orderCount: 3, createdAt: earlier1 },
       { id: 'seed-5', slotId: 'lunch-1230', hostelId: 'hostel-a', restaurantId: 'cp-bikanervala', orderCount: 2, createdAt: earlier2 },
+    ],
+    seedPlanCommitments: [
+      { partnerId: 'cp-haldirams', slotId: 'lunch-1230', hostelId: 'hostel-a', portions: 9, pickupPortions: 2 },
+      { partnerId: 'cp-haldirams', slotId: 'dinner-2030', hostelId: 'hostel-a', portions: 12, pickupPortions: 3 },
+      { partnerId: 'cp-mtr', slotId: 'lunch-1230', hostelId: 'hostel-b', portions: 7, pickupPortions: 2 },
+      { partnerId: 'cp-mtr', slotId: 'dinner-2030', hostelId: 'girls-2', portions: 8, pickupPortions: 1 },
+      { partnerId: 'cp-meghana', slotId: 'dinner-2030', hostelId: 'hostel-a', portions: 10, pickupPortions: 2 },
+      { partnerId: 'cp-meghana', slotId: 'lunch-1230', hostelId: 'pg-c', portions: 6, pickupPortions: 1 },
     ],
     supportTickets: [],
     stockOverrides: {},
@@ -587,6 +689,9 @@ module.exports = {
   CLOSING_SPECIALS,
   QUICK_RATING_TAGS,
   UNIT_ECONOMICS_ASSUMPTIONS,
+  MEAL_PLAN_DAYS,
+  MEAL_PLAN_POLICY,
+  MEAL_PLAN_CATALOG,
   createCampusSeedData,
   getAllCampusItems,
 };

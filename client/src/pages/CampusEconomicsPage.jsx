@@ -54,12 +54,6 @@ export default function CampusEconomicsPage() {
 
   return (
     <div className="container section" style={{ paddingBottom: 64 }}>
-      <div style={{ marginBottom: 12 }}>
-        <Link to="/campus-drop" className="btn btn-ghost" style={{ paddingLeft: 0 }}>
-          <ArrowLeft size={16} /> Back to Campus Drop
-        </Link>
-      </div>
-
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14, marginBottom: 18 }}>
         <div>
           <span className="status-pill">

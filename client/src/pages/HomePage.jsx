@@ -5,11 +5,29 @@ import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import RestaurantCard from '../components/RestaurantCard';
 import SafeImage from '../components/SafeImage';
+import AllInFilterBar from '../components/AllInFilterBar';
+import OverBudgetPanel from '../components/OverBudgetPanel';
 
 export default function HomePage() {
-  const { selectedCity } = useApp();
+  const {
+    selectedCity,
+    maxAllIn,
+    setMaxAllIn,
+    fulfillment,
+    timeTier,
+    demandTier,
+    activeAddressId,
+    addresses,
+    selectFulfillment,
+    selectTimeTier,
+    selectDemandTier,
+    selectAddress,
+  } = useApp();
   const [cuisines, setCuisines] = useState([]);
   const [restaurants, setRestaurants] = useState([]);
+  const [overBudgetRestaurants, setOverBudgetRestaurants] = useState([]);
+  const [totalBeforeBudget, setTotalBeforeBudget] = useState(0);
+  const [pricingMeta, setPricingMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -40,10 +58,19 @@ export default function HomePage() {
     if (filters.rating45) params.set('rating', '4.5');
     if (filters.hasOffers) params.set('hasOffers', 'true');
     if (filters.sort) params.set('sort', filters.sort);
+    params.set('fulfillment', fulfillment);
+    params.set('timeTier', timeTier);
+    params.set('demandTier', demandTier);
+    if (maxAllIn) params.set('maxTotal', String(maxAllIn));
+    if (activeAddressId) params.set('addressId', activeAddressId);
 
     apiFetch(`/api/restaurants?${params.toString()}`)
       .then((d) => {
-        if (active) setRestaurants(d.restaurants || []);
+        if (!active) return;
+        setRestaurants(d.restaurants || []);
+        setOverBudgetRestaurants(d.overBudgetRestaurants || []);
+        setTotalBeforeBudget(d.totalBeforeBudgetFilter ?? (d.restaurants || []).length);
+        setPricingMeta(d.pricingMeta || null);
       })
       .catch((err) => {
         if (active) setError(err.message || 'Could not load restaurants.');
@@ -55,10 +82,10 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [selectedCity, filters]);
+  }, [selectedCity, filters, maxAllIn, fulfillment, timeTier, demandTier, activeAddressId]);
 
   const toggle = (key) => setFilters((f) => ({ ...f, [key]: !f[key] }));
-  const clearFilters = () =>
+  const clearFilters = () => {
     setFilters({
       cuisine: '',
       veg: false,
@@ -67,6 +94,8 @@ export default function HomePage() {
       hasOffers: false,
       sort: 'relevance',
     });
+    setMaxAllIn(null);
+  };
 
   const hasActiveFilter =
     Boolean(filters.cuisine) ||
@@ -74,7 +103,18 @@ export default function HomePage() {
     filters.fastDelivery ||
     filters.rating45 ||
     filters.hasOffers ||
-    filters.sort !== 'relevance';
+    filters.sort !== 'relevance' ||
+    Boolean(maxAllIn);
+
+  const fulfillmentLabel =
+    fulfillment === 'PICKUP'
+      ? 'Self-pickup'
+      : fulfillment === 'DROP'
+      ? 'Campus / PG Drop'
+      : 'Delivery';
+  const summaryText = maxAllIn
+    ? `${restaurants.length} of ${totalBeforeBudget} restaurants ≤ ₹${maxAllIn}`
+    : `${fulfillmentLabel} totals`;
 
   return (
     <div className="container">
@@ -97,8 +137,8 @@ export default function HomePage() {
           <Link to="/live" className="btn btn-outline btn-sm">
             Connect Live Swiggy
           </Link>
-          <Link to="/campus-drop/economics" className="btn btn-outline btn-sm">
-            Unit Economics
+          <Link to="/campus-drop/plans" className="btn btn-outline btn-sm">
+            Meal Plans
           </Link>
           <Link to="/campus-drop" className="btn btn-primary btn-sm">
             Open Campus Drop →
@@ -158,6 +198,23 @@ export default function HomePage() {
             </p>
           </div>
         </div>
+
+        <AllInFilterBar
+          mode="regular"
+          maxTotal={maxAllIn}
+          onMaxTotalChange={setMaxAllIn}
+          fulfillment={fulfillment}
+          onFulfillmentChange={selectFulfillment}
+          timeTier={timeTier}
+          onTimeTierChange={selectTimeTier}
+          demandTier={demandTier}
+          onDemandTierChange={selectDemandTier}
+          pricingMeta={pricingMeta}
+          summaryText={summaryText}
+          addresses={addresses}
+          selectedAddressId={activeAddressId}
+          onAddressChange={selectAddress}
+        />
 
         <div className="filter-bar">
           <span className="filter-chip filter-chip-static">
@@ -246,6 +303,14 @@ export default function HomePage() {
             ))}
           </div>
         )}
+
+        <OverBudgetPanel
+          maxTotal={maxAllIn}
+          activeFulfillment={fulfillment}
+          items={overBudgetRestaurants}
+          kind="restaurant"
+          onSwitchFulfillment={selectFulfillment}
+        />
       </section>
     </div>
   );
