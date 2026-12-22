@@ -16,6 +16,7 @@ client/.env.local
 
 # Local runtime database (auto-seeded on startup)
 server/data/*.json
+server/data/ghar-photos/
 
 # Logs & OS junk
 *.log

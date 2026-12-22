@@ -1,4 +1,5 @@
 const { ZodError } = require('zod');
+const { HttpError } = require('../ghar/errors');
 
 function notFoundHandler(req, res) {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
@@ -11,6 +12,7 @@ function errorHandler(err, req, res, _next) {
       details: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
     });
   }
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   const status = err.status || 500;
   if (status >= 500) {
     console.error('[server error]', err);

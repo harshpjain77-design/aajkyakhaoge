@@ -42,7 +42,7 @@ export default function CampusDropPage() {
   const [loading, setLoading] = useState(true);
   const [selectedSlotId, setSelectedSlotId] = useState('dinner-2030');
   const [selectedHostelId, setSelectedHostelId] = useState('hostel-a');
-  const [activeTab, setActiveTab] = useState('menu'); // menu | live | picks | vote | specials
+  const [activeTab, setActiveTab] = useState('menu'); // menu | live | vote | specials
   const [liveConnected, setLiveConnected] = useState(false);
 
   // Auto-open the Live Swiggy tab right inside Campus Drop when returning from OAuth!
@@ -100,7 +100,6 @@ export default function CampusDropPage() {
   };
 
   // Phase 2 data
-  const [picks, setPicks] = useState([]);
   const [votesData, setVotesData] = useState({ totalVotes: 0, items: [] });
   const [specialsData, setSpecialsData] = useState({ rule: '', specials: [] });
   const [bundledSpecialId, setBundledSpecialId] = useState('');
@@ -131,12 +130,10 @@ export default function CampusDropPage() {
   }, [toast, selectedSlotId, campusFulfillment, selectedHostelId, campusTimeTier, campusDemandTier, campusMaxTotal]);
 
   const loadPhase2 = useCallback(async () => {
-    const [p, v, s] = await Promise.all([
-      apiFetch('/api/campus/picks').catch(() => ({ picks: [] })),
+    const [v, s] = await Promise.all([
       apiFetch('/api/campus/menu-votes').catch(() => ({ totalVotes: 0, items: [] })),
       apiFetch('/api/campus/closing-specials').catch(() => ({ rule: '', specials: [] })),
     ]);
-    setPicks(p.picks || []);
     setVotesData(v);
     setSpecialsData(s);
   }, []);
@@ -182,7 +179,7 @@ export default function CampusDropPage() {
         body: {
           query: q,
           slotId: overrides.slotId || selectedSlotId,
-          diet: buddyDiet,
+          diet: overrides.diet || buddyDiet,
           budget: effBudget,
           trackSearch,
           fulfillmentMethod: overrides.fulfillment || campusFulfillment,
@@ -450,7 +447,7 @@ export default function CampusDropPage() {
             Campus <span>Drop</span>
           </h1>
           <p className="cd-subtitle">
-            Fixed-time hostel gate delivery for <strong>₹7</strong> (vs ₹30 solo) · Order individually from 6 real brands
+            Fixed-time college gate delivery for <strong>₹7</strong> (vs ₹30 solo) · Order individually from 6 real brands
           </p>
         </div>
 
@@ -600,7 +597,7 @@ export default function CampusDropPage() {
             onChange={(e) => {
               const nextDiet = e.target.value;
               setBuddyDiet(nextDiet);
-              runBudgetBuddy(undefined, true, undefined, nextDiet);
+              runBudgetBuddy(undefined, { diet: nextDiet }, true);
             }}
             aria-label="Diet preference"
           >
@@ -619,7 +616,7 @@ export default function CampusDropPage() {
               const nextVal = Number(e.target.value);
               setBuddyBudget(nextVal);
               if (nextVal >= 60 && nextVal <= 500) {
-                runBudgetBuddy(undefined, false, nextVal);
+                runBudgetBuddy(undefined, { budget: nextVal }, false);
               }
             }}
             aria-label="Max all-in budget"
@@ -733,9 +730,7 @@ export default function CampusDropPage() {
             <button type="button" className={`campus-tab ${activeTab === 'live' ? 'active' : ''}`} onClick={() => setActiveTab('live')}>
               <Radio size={14} /> Live Swiggy {liveConnected && <span className="phase-tag">LIVE</span>}
             </button>
-            <button type="button" className={`campus-tab ${activeTab === 'picks' ? 'active' : ''}`} onClick={() => setActiveTab('picks')}>
-              <Award size={14} /> Campus Picks <span className="phase-tag">Phase 2</span>
-            </button>
+            <Link to="/campus-picks" className="campus-tab"><Award size={14} /> Campus Picks</Link>
             <button type="button" className={`campus-tab ${activeTab === 'vote' ? 'active' : ''}`} onClick={() => setActiveTab('vote')}>
               <ThumbsUp size={14} /> Menu Vote <span className="phase-tag">Phase 2</span>
             </button>
@@ -852,47 +847,6 @@ export default function CampusDropPage() {
               onStatusChange={(isConn) => setLiveConnected(isConn)}
             />
           )}
-
-          {activeTab === 'picks' && (
-            <div className="panel">
-              <h2 className="panel-title">
-                <Award size={19} color="#fc8019" /> Campus Picks (Verified Order Tags)
-              </h2>
-              <p className="section-subtitle" style={{ marginBottom: 16 }}>
-                Short tags aggregated strictly from verified, collected Campus Drop orders.
-              </p>
-              <div style={{ display: 'grid', gap: 14 }}>
-                {picks.map((p) => (
-                  <div key={p.id} className="campus-dish" style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                        <span className={`diet-mark ${p.veg ? '' : 'non-veg'}`} />
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--veg-ink)' }}>
-                          {p.verifiedOrders} verified orders
-                        </span>
-                      </div>
-                      <h3 className="dish-name">{p.name}</h3>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
-                        {p.restaurantName} · ₹{p.priceBreakdown.allInTotal} all-in
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {p.topTags.map((t) => (
-                          <span key={t.tag} className="tag-mini">{t.tag} ({t.votes})</span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="dish-media">
-                      <SafeImage src={p.image} alt={p.name} />
-                      <button type="button" className="add-control single" onClick={() => addToSlotCart(p.id)}>
-                        ADD
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {activeTab === 'vote' && (
             <div className="panel">
               <h2 className="panel-title">
@@ -1180,7 +1134,7 @@ export default function CampusDropPage() {
                 <input required value={verifyForm.collegeName} onChange={(e) => setVerifyForm((f) => ({ ...f, collegeName: e.target.value }))} />
               </div>
               <div className="field">
-                <label>Default Hostel Gate</label>
+                <label>Default College Gate</label>
                 <select value={verifyForm.hostelId} onChange={(e) => setVerifyForm((f) => ({ ...f, hostelId: e.target.value }))}>
                   {overview.hostels.map((h) => (
                     <option key={h.id} value={h.id}>{h.name}</option>

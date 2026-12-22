@@ -10,7 +10,7 @@ export default function RestaurantCard({ restaurant }) {
   const summary = restaurant.allInSummary;
 
   return (
-    <article className="rest-card">
+    <article className="rest-card" data-rise>
       <div className="rest-img-wrap">
         <Link to={`/restaurants/${restaurant.slug}`} style={{ display: 'block', height: '100%' }}>
           <SafeImage src={restaurant.image} alt={restaurant.name} />

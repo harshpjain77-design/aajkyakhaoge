@@ -208,13 +208,13 @@ export default function CampusEconomicsPage() {
       {/* Live Batch Tickets */}
       {data?.activeBatches && (
         <div className="panel">
-          <h2 className="panel-title">Live Slot Batch Tickets (Grouped by Hostel Gate)</h2>
+          <h2 className="panel-title">Live Slot Batch Tickets (Grouped by College Gate)</h2>
           <div className="table-wrap">
             <table className="econ-table">
               <thead>
                 <tr>
                   <th>Slot</th>
-                  <th>Hostel Gate</th>
+                  <th>College Gate</th>
                   <th>Orders</th>
                   <th>Partner Kitchens</th>
                   <th>Est. Contrib / Order</th>
@@ -250,7 +250,7 @@ export default function CampusEconomicsPage() {
           <div className="panel">
             <h2 className="panel-title">Auto-Split Rider Trip Manifests (Max {ops.maxBagsPerTrip} Bags / Trip)</h2>
             <p className="section-subtitle" style={{ marginBottom: 12 }}>
-              Orders are clustered by hostel gate proximity and automatically split above {ops.maxBagsPerTrip} bags to protect transit time and thermal quality.
+              Orders are clustered by college gate proximity and automatically split above {ops.maxBagsPerTrip} bags to protect transit time and thermal quality.
             </p>
             <div className="table-wrap">
               <table className="econ-table">
@@ -323,7 +323,7 @@ export default function CampusEconomicsPage() {
           </div>
 
           <div className="panel">
-            <h2 className="panel-title">Research-Backed Hostel Drop Failure Modes &amp; Mitigations</h2>
+            <h2 className="panel-title">Research-Backed College Drop Failure Modes &amp; Mitigations</h2>
             <div className="table-wrap">
               <table className="econ-table">
                 <thead>
@@ -386,7 +386,7 @@ export default function CampusEconomicsPage() {
             ))}
           </ul>
           <p style={{ marginTop: 14, fontSize: 12, color: 'var(--text-muted)' }}>
-            Discipline beats feature bloat: everything either supports the hostel-gate drop loop or waits.
+            Discipline beats feature bloat: everything either supports the college-gate drop loop or waits.
           </p>
         </div>
       </div>

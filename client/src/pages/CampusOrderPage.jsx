@@ -186,7 +186,7 @@ export default function CampusOrderPage() {
         body: { tags: selectedTags },
       });
       setOrder(d.order);
-      toast('Thanks! Your tags now power Campus Picks.', 'success');
+      toast('Thanks! Your tags are saved.', 'success');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -382,7 +382,7 @@ export default function CampusOrderPage() {
                 <Tag size={18} color="#fc8019" /> Rate with Quick Tags
               </h2>
               <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-secondary)' }}>
-                Pick up to 4 tags from your verified order. These directly power <strong>Campus Picks</strong>!
+                Pick up to 4 tags from your verified order. They show on the Campus Drop menu.
               </p>
               <div className="city-chips" style={{ marginBottom: 14 }}>
                 {QUICK_TAGS.map((tag) => (
@@ -454,7 +454,7 @@ export default function CampusOrderPage() {
 
             <div className="demo-note">
               Simulated slot operations for demo evaluation. Use <strong>Advance Stage (Demo Ops)</strong>{' '}
-              above to step through Slot Lock → Batch Preparing → Dispatched → At Hostel Gate.
+              above to step through Slot Lock → Batch Preparing → Dispatched → At College Gate.
             </div>
           </div>
         </div>

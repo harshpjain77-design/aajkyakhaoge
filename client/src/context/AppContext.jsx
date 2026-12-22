@@ -45,6 +45,8 @@ export function AppProvider({ children }) {
     () => localStorage.getItem('swiggy_city') || 'All Cities'
   );
   const [locationOpen, setLocationOpen] = useState(false);
+  // Pages with their own idea of location (a college, not a city) can take over the header button.
+  const [place, setPlace] = useState(null);
   const [replacePrompt, setReplacePrompt] = useState(null);
   const [toasts, setToasts] = useState([]);
 
@@ -326,6 +328,8 @@ export function AppProvider({ children }) {
       setSelectedCity,
       locationOpen,
       setLocationOpen,
+      place,
+      setPlace,
       replacePrompt,
       setReplacePrompt,
       confirmReplaceCart,
@@ -363,6 +367,7 @@ export function AppProvider({ children }) {
       selectedCity,
       setSelectedCity,
       locationOpen,
+      place,
       replacePrompt,
       confirmReplaceCart,
       addItemToCart,

@@ -12,7 +12,7 @@ body {
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 a {
@@ -331,21 +331,22 @@ code {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 13px;
+  gap: 6px;
+  padding: 9px 10px;
   border-radius: var(--radius-sm);
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   white-space: nowrap;
   transition: color 0.15s ease, background 0.15s ease;
@@ -366,8 +367,8 @@ code {
   background: var(--brand-soft);
   border: 1px solid var(--brand-border);
   border-radius: var(--radius-pill);
-  padding: 8px 14px;
-  margin-right: 4px;
+  padding: 7px 12px;
+  margin-right: 2px;
 }
 
 .nav-link-featured:hover,
@@ -1610,16 +1611,29 @@ code {
 }
 
 /* Responsive */
+@media (max-width: 1220px) {
+  .location-btn .loc-sub {
+    display: none;
+  }
+  .location-btn {
+    max-width: 165px;
+  }
+  .nav-link {
+    padding: 8px 8px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+  .nav-link-featured {
+    padding: 6px 10px;
+  }
+}
+
 @media (max-width: 1100px) {
   .rest-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .location-btn .loc-sub {
+  .nav-link:not(.nav-link-featured) span.nav-label {
     display: none;
-  }
-  .nav-link {
-    padding: 8px 10px;
-    font-size: 13px;
   }
 }
 
@@ -1667,12 +1681,33 @@ code {
   .footer-grid {
     grid-template-columns: 1fr;
   }
+  .nav-left {
+    gap: 6px;
+  }
   .location-btn {
-    max-width: 125px;
-    padding: 6px;
+    max-width: 104px;
+    padding: 6px 4px;
+    font-size: 12.5px;
   }
   .brand-text {
-    font-size: 17px;
+    display: none;
+  }
+  .nav-links {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+  .nav-link {
+    padding: 7px 6px;
+    flex-shrink: 0;
+  }
+  .nav-link-featured {
+    padding: 7px 8px;
   }
 }
 

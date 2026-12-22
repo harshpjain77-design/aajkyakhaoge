@@ -33,11 +33,11 @@ const {
 const router = express.Router();
 
 const ORDER_STATES = [
-  { key: 'ORDER_PLACED', label: 'Order Placed', timeHint: 'Before cut-off', description: 'Locked into your selected hostel drop slot.' },
+  { key: 'ORDER_PLACED', label: 'Order Placed', timeHint: 'Before cut-off', description: 'Locked into your selected college drop slot.' },
   { key: 'SLOT_LOCKED', label: 'Slot Locked', timeHint: 'Cut-off reached', description: 'Orders grouped by restaurant, hostel gate & drop window.' },
   { key: 'BATCH_PREPARING', label: 'Batch Preparing', timeHint: '+15 min', description: 'One batch ticket sent to partner kitchen.' },
   { key: 'DISPATCHED', label: 'Dispatched', timeHint: '+40 min', description: 'Sealed coded bags scanned and out with rider.' },
-  { key: 'AT_GATE', label: 'At Hostel Gate', timeHint: 'Drop time', description: 'Rider is waiting at your gate for 10 minutes. Show bag code!' },
+  { key: 'AT_GATE', label: 'At College Gate', timeHint: 'Drop time', description: 'Rider is waiting at your gate for 10 minutes. Show bag code!' },
   { key: 'COLLECTED', label: 'Collected', timeHint: 'Done', description: 'Bag code verified and meal handed over.' },
 ];
 
@@ -288,7 +288,7 @@ router.post('/verify', (req, res, next) => {
     const parsed = verifySchema.parse(req.body);
     const hostel = HOSTELS.find((h) => h.id === parsed.hostelId);
     if (!hostel) {
-      return res.status(400).json({ error: 'Selected hostel gate not found.' });
+      return res.status(400).json({ error: 'Selected college gate not found.' });
     }
     const domain = parsed.email.split('@')[1] || '';
     const isAcademicDomain = /\.(edu|ac\.in|edu\.in)$/i.test(domain);
@@ -716,7 +716,7 @@ router.post('/orders', (req, res, next) => {
     }
     const hostel = HOSTELS.find((h) => h.id === parsed.hostelId);
     if (!hostel) {
-      return res.status(404).json({ error: 'Hostel gate not found.' });
+      return res.status(404).json({ error: 'College gate not found.' });
     }
 
     if (!cart.items || cart.items.length === 0) {
@@ -902,7 +902,7 @@ router.post('/orders/:id/handover', (req, res, next) => {
     );
     if (!order) return res.status(404).json({ error: 'Order not found.' });
     if (order.status !== 'AT_GATE') {
-      return res.status(400).json({ error: 'Order must be at the hostel gate for bag code handover.' });
+      return res.status(400).json({ error: 'Order must be at the college gate for bag code handover.' });
     }
     const entered = parsed.bagCode.toUpperCase();
     const validSelf = entered === order.bagCode.toUpperCase();
@@ -989,7 +989,7 @@ router.post('/orders/:id/cancel', (req, res) => {
   return res.json({ order: decorateOrder(order) });
 });
 
-// Quick-tag Rating -> feeds Phase 2 Campus Picks directly from verified orders!
+// Quick-tag Rating -> tag counts on the Campus Drop menu
 const rateSchema = z.object({
   tags: z.array(z.string()).min(1, 'Pick at least one quick tag.').max(4),
 });
@@ -1024,31 +1024,6 @@ router.post('/orders/:id/rate', (req, res, next) => {
   } catch (err) {
     return next(err);
   }
-});
-
-// Phase 2: Campus Picks (recommendations + short tags ONLY from verified orders)
-router.get('/picks', (_req, res) => {
-  const campus = store.getData().campus;
-  const allItems = getAllCampusItems();
-  const picks = allItems
-    .map((item) => {
-      const meta = campus.itemRatings[item.id];
-      if (!meta || meta.count === 0) return null;
-      const topTags = Object.entries(meta.tags)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([tag, votes]) => ({ tag, votes }));
-      return {
-        ...item,
-        verifiedOrders: meta.count,
-        topTags,
-        priceBreakdown: computeAllInItemPrice(item.price),
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.verifiedOrders - a.verifiedOrders);
-
-  res.json({ picks });
 });
 
 // Phase 2: Menu Vote (weekly student voting for next week's slot menu)
