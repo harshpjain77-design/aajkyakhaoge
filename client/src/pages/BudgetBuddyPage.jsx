@@ -375,31 +375,6 @@ export default function BudgetBuddyPage() {
             </div>
           </div>
         </div>
-
-        {/* 3-step MVP flow */}
-        <div className="bb-steps">
-          <div className="bb-step active">
-            <span className="bb-step-num">1</span>
-            <div>
-              <div className="bb-step-title">Enter budget &amp; diet</div>
-              <div className="bb-step-desc">All-in cap including fees &amp; GST</div>
-            </div>
-          </div>
-          <div className={`bb-step ${result ? 'active' : ''}`}>
-            <span className="bb-step-num">2</span>
-            <div>
-              <div className="bb-step-title">See 3 options</div>
-              <div className="bb-step-desc">Closest options marked clearly if short</div>
-            </div>
-          </div>
-          <div className={`bb-step ${activeCart.items.length > 0 ? 'active' : ''}`}>
-            <span className="bb-step-num">3</span>
-            <div>
-              <div className="bb-step-title">Confirm &amp; order</div>
-              <div className="bb-step-desc">Nothing added or ordered without a tap</div>
-            </div>
-          </div>
-        </div>
       </section>
 
       <div className="bb-layout">
@@ -407,7 +382,7 @@ export default function BudgetBuddyPage() {
         <div>
           <section className="bb-controls-card">
             <div className="bb-section-title">
-              <h2>1. Set your budget &amp; diet</h2>
+              <h2>Set your budget &amp; diet</h2>
               <Link to="/campus-drop" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
                 View full Campus Drop <ArrowRight size={13} style={{ verticalAlign: 'middle' }} />
               </Link>
@@ -519,7 +494,7 @@ export default function BudgetBuddyPage() {
                   ))}
                 </select>
                 <button type="submit" className="btn btn-primary" disabled={searching}>
-                  {searching ? 'Finding...' : 'See 3 options'}
+                  {searching ? 'Finding...' : 'Find meals'}
                 </button>
               </div>
 
@@ -558,13 +533,13 @@ export default function BudgetBuddyPage() {
             </div>
           </section>
 
-          {/* Step 2: Results */}
+          {/* Results */}
           <section className="bb-controls-card">
             <div className="bb-section-title">
               <h2>
                 {showAllMatches
-                  ? `2. All ${result?.allSuggestions?.length || 0} matching options (${activeSlot?.label})`
-                  : `2. Your top 3 options (${activeSlot?.label})`}
+                  ? `All ${result?.allSuggestions?.length || 0} matching options (${activeSlot?.label})`
+                  : `Top picks for you (${activeSlot?.label})`}
               </h2>
               {result && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -665,12 +640,12 @@ export default function BudgetBuddyPage() {
           </section>
         </div>
 
-        {/* Right: Step 3 Confirm & Order + Optional Weekly Budget */}
+        {/* Right: Confirm & Order + Optional Weekly Budget */}
         <aside className="bb-side-stack">
           <div className="bb-panel">
             <div className="bb-panel-title">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <ShoppingBag size={17} color="#fc8019" /> 3. Confirm &amp; order
+                <ShoppingBag size={17} color="#fc8019" /> Confirm &amp; order
               </h3>
               <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>
                 {activeCart.items.length} item{activeCart.items.length === 1 ? '' : 's'}
