@@ -377,10 +377,8 @@ export default function BudgetBuddyPage() {
         </div>
       </section>
 
-      <div className="bb-layout">
-        {/* Left: Controls + Results */}
-        <div>
-          <section className="bb-controls-card">
+      {/* Full-width Controls above the 2-column grid */}
+      <section className="bb-controls-card">
             <div className="bb-section-title">
               <h2>Set your budget &amp; diet</h2>
               <Link to="/campus-drop" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
@@ -533,13 +531,15 @@ export default function BudgetBuddyPage() {
             </div>
           </section>
 
-          {/* Results */}
-          <section className="bb-controls-card">
+      <div className="bb-layout">
+        {/* Left: Results (6 picks in 2 balanced rows by default, with See all toggle) */}
+        <div>
+          <section className="bb-controls-card" style={{ marginBottom: 0 }}>
             <div className="bb-section-title">
               <h2>
                 {showAllMatches
                   ? `All ${result?.allSuggestions?.length || 0} matching options (${activeSlot?.label})`
-                  : `Top picks for you (${activeSlot?.label})`}
+                  : `Options within your budget (${activeSlot?.label})`}
               </h2>
               {result && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -547,13 +547,13 @@ export default function BudgetBuddyPage() {
                     {result.totalMatches} exact match{result.totalMatches === 1 ? '' : 'es'} under ₹
                     {result.parsedQuery?.maxBudget || budget}
                   </span>
-                  {result.allSuggestions?.length > 3 && (
+                  {result.allSuggestions?.length > 6 && (
                     <button
                       type="button"
                       className="buddy-chip"
                       onClick={() => setShowAllMatches((v) => !v)}
                     >
-                      {showAllMatches ? 'Show top 3' : `See all ${result.allSuggestions.length}`}
+                      {showAllMatches ? 'Show top 6' : `See all ${result.allSuggestions.length}`}
                     </button>
                   )}
                 </div>
@@ -603,11 +603,12 @@ export default function BudgetBuddyPage() {
                 {result.suggestions?.length > 0 && (
                   <>
                     <div className="bb-results-grid">
-                      {(showAllMatches && result.allSuggestions?.length ? result.allSuggestions : result.suggestions).map(
-                        (item) => renderOptionCard(item, false)
-                      )}
+                      {(showAllMatches
+                        ? result.allSuggestions || result.suggestions
+                        : (result.allSuggestions || result.suggestions).slice(0, 6)
+                      ).map((item) => renderOptionCard(item, false))}
                     </div>
-                    {result.allSuggestions?.length > 3 && (
+                    {result.allSuggestions?.length > 6 && (
                       <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center' }}>
                         <button
                           type="button"
@@ -616,7 +617,7 @@ export default function BudgetBuddyPage() {
                           onClick={() => setShowAllMatches((v) => !v)}
                         >
                           {showAllMatches
-                            ? 'Show top 3 picks only'
+                            ? 'Show top 6 picks only'
                             : `Show all ${result.allSuggestions.length} matching options`}
                         </button>
                       </div>
@@ -844,24 +845,29 @@ export default function BudgetBuddyPage() {
               </div>
             )}
           </div>
+
+          {/* Balanced sidebar value summary */}
+          <div className="bb-panel">
+            <div className="bb-panel-title" style={{ marginBottom: 8 }}>
+              <h3>Why Budget Buddy</h3>
+            </div>
+            <div className="bb-value-list">
+              <div className="bb-value-item">
+                <span className="bb-value-role">For Students</span>
+                <span className="bb-value-text">Fast choice with no price surprise.</span>
+              </div>
+              <div className="bb-value-item">
+                <span className="bb-value-role">For Restaurants</span>
+                <span className="bb-value-text">Affordable items get found.</span>
+              </div>
+              <div className="bb-value-item">
+                <span className="bb-value-role">For Swiggy</span>
+                <span className="bb-value-text">More completed orders.</span>
+              </div>
+            </div>
+          </div>
         </aside>
       </div>
-
-      {/* Value strip matching MVP spec */}
-      <section className="bb-value-grid">
-        <div className="bb-value-card">
-          <div className="bb-value-role">For Students</div>
-          <div className="bb-value-text">Fast choice with no price surprise.</div>
-        </div>
-        <div className="bb-value-card">
-          <div className="bb-value-role">For Restaurants</div>
-          <div className="bb-value-text">Affordable items get found.</div>
-        </div>
-        <div className="bb-value-card">
-          <div className="bb-value-role">For Swiggy</div>
-          <div className="bb-value-text">More completed orders.</div>
-        </div>
-      </section>
     </div>
   );
 }
