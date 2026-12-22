@@ -59,6 +59,7 @@ export default function BudgetBuddyPage() {
   // Step 2 results
   const [result, setResult] = useState(null);
   const [searching, setSearching] = useState(false);
+  const [showAllMatches, setShowAllMatches] = useState(false);
 
   // Step 3 confirm & order
   const [paymentMethod, setPaymentMethod] = useState('UPI');
@@ -138,6 +139,7 @@ export default function BudgetBuddyPage() {
           },
         });
         setResult(data);
+        setShowAllMatches(false);
         if (data.weeklyBudgetStatus) setWeeklyStatus(data.weeklyBudgetStatus);
         if (data.stats) setStats(data.stats);
       } catch (err) {
@@ -559,12 +561,27 @@ export default function BudgetBuddyPage() {
           {/* Step 2: Results */}
           <section className="bb-controls-card">
             <div className="bb-section-title">
-              <h2>2. Your 3 options ({activeSlot?.label})</h2>
+              <h2>
+                {showAllMatches
+                  ? `2. All ${result?.allSuggestions?.length || 0} matching options (${activeSlot?.label})`
+                  : `2. Your top 3 options (${activeSlot?.label})`}
+              </h2>
               {result && (
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  {result.totalMatches} exact match{result.totalMatches === 1 ? '' : 'es'} under ₹
-                  {result.parsedQuery?.maxBudget || budget}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                    {result.totalMatches} exact match{result.totalMatches === 1 ? '' : 'es'} under ₹
+                    {result.parsedQuery?.maxBudget || budget}
+                  </span>
+                  {result.allSuggestions?.length > 3 && (
+                    <button
+                      type="button"
+                      className="buddy-chip"
+                      onClick={() => setShowAllMatches((v) => !v)}
+                    >
+                      {showAllMatches ? 'Show top 3' : `See all ${result.allSuggestions.length}`}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -609,9 +626,27 @@ export default function BudgetBuddyPage() {
                 )}
 
                 {result.suggestions?.length > 0 && (
-                  <div className="bb-results-grid">
-                    {result.suggestions.map((item) => renderOptionCard(item, false))}
-                  </div>
+                  <>
+                    <div className="bb-results-grid">
+                      {(showAllMatches && result.allSuggestions?.length ? result.allSuggestions : result.suggestions).map(
+                        (item) => renderOptionCard(item, false)
+                      )}
+                    </div>
+                    {result.allSuggestions?.length > 3 && (
+                      <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ padding: '8px 18px', fontSize: 13 }}
+                          onClick={() => setShowAllMatches((v) => !v)}
+                        >
+                          {showAllMatches
+                            ? 'Show top 3 picks only'
+                            : `Show all ${result.allSuggestions.length} matching options`}
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {result.closestAlternatives?.length > 0 && (

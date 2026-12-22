@@ -64,7 +64,8 @@ test('Budget Buddy enforces hard all-in budget, diet, stock, and returns top 3 w
     query: 'Veg, under ₹150',
   });
   assert.equal(result.suggestions.length, 3);
-  for (const s of result.suggestions) {
+  assert.ok(result.allSuggestions.length >= 3);
+  for (const s of result.allSuggestions) {
     assert.equal(s.veg, true);
     const verifyPrice = computeAllInItemPrice(s.priceBreakdown.mealPrice, 7, 0.05);
     assert.equal(s.priceBreakdown.allInTotal, verifyPrice.allInTotal);

@@ -86,6 +86,7 @@ function recommendBudgetMeals({
         matched: 0,
       },
       suggestions: [],
+      allSuggestions: [],
       closestAlternatives: [],
       message: 'This drop slot is locked. Switch to an open slot or enable Demo Open Mode.',
     };
@@ -263,6 +264,7 @@ function recommendBudgetMeals({
     fewOptionsUnderBudget,
     filterStats,
     suggestions: top3,
+    allSuggestions: scored,
     closestAlternatives,
     message,
   };
