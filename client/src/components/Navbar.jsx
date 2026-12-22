@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   ChevronDown,
   GraduationCap,
@@ -7,15 +7,25 @@ import {
   MapPin,
   Package,
   Percent,
+  Radio,
   Search,
   ShoppingBag,
 } from 'lucide-react';
+import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SwiggyLogo from './SwiggyLogo';
 
 export default function Navbar() {
   const { cart, selectedCity, setLocationOpen } = useApp();
+  const { pathname } = useLocation();
+  const [liveConnected, setLiveConnected] = useState(false);
   const itemCount = cart?.bill?.itemCount || 0;
+
+  useEffect(() => {
+    apiFetch('/api/swiggy/status')
+      .then((d) => setLiveConnected(Boolean(d.connected)))
+      .catch(() => setLiveConnected(false));
+  }, [pathname]);
 
   return (
     <header className="navbar">
@@ -45,6 +55,15 @@ export default function Navbar() {
           <NavLink to="/campus-drop" className="nav-link nav-link-featured">
             <GraduationCap size={17} />
             <span className="nav-label">Campus Drop</span>
+          </NavLink>
+
+          <NavLink
+            to="/live"
+            className="nav-link"
+            title={liveConnected ? 'Live Swiggy MCP connected' : 'Optional: Connect Live Swiggy MCP'}
+          >
+            <Radio size={17} color={liveConnected ? '#1ba672' : undefined} />
+            <span className="nav-label">{liveConnected ? 'Live On' : 'Live Swiggy'}</span>
           </NavLink>
 
           <NavLink to="/search" className="nav-link">

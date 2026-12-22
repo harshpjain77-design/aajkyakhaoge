@@ -94,6 +94,9 @@ export default function HomePage() {
           </div>
         </div>
         <div className="home-promo-actions">
+          <Link to="/live" className="btn btn-outline btn-sm">
+            Connect Live Swiggy
+          </Link>
           <Link to="/campus-drop/economics" className="btn btn-outline btn-sm">
             Unit Economics
           </Link>

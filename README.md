@@ -17,6 +17,14 @@ Built directly from the **Campus Drop product and execution plan (22 Dec 2026)**
 - **Later Phases (1-line roadmap)**: Weekly Meal Plans, Squad Dineout/Instamart plans, and optional capped streaks.
 - **Privacy Control**: One-click **Delete my Campus Drop data** button (`DELETE /api/campus/privacy/data`).
 
+## Optional Live Swiggy MCP Mode (`/live`)
+
+The entire clone stays **100% zero-auth by default**. When you want to demo **real nearby Swiggy restaurants and live menus**, open **`/live`** (or click **Live Swiggy** in the navbar):
+- Uses Swiggy's **official Food MCP server** (`https://mcp.swiggy.com/food`) with **OAuth 2.1 + PKCE (`S256`)** and RFC 7591 dynamic client registration.
+- Login/OTP happens directly on Swiggy's official authorization screen. Access/refresh tokens stay **strictly in server memory** behind an `HttpOnly; SameSite=Lax` cookie.
+- Runs in **strict read-only safe mode** (`place_food_order`, `update_food_cart`, `apply_food_coupon`, `clear_food_cart`, `cancel_order` are blocked).
+- Disconnect anytime to return cleanly to zero-auth mode.
+
 ## Features
 
 - **Zero-Friction Guest Experience**: Browse, search, favorite, cart, checkout, and track orders instantly — no sign-up or login required. Each browser gets its own isolated persisted session via `X-Guest-Id`.

@@ -16,6 +16,7 @@ import CampusDropPage from './pages/CampusDropPage';
 import CampusOrdersPage from './pages/CampusOrdersPage';
 import CampusOrderPage from './pages/CampusOrderPage';
 import CampusEconomicsPage from './pages/CampusEconomicsPage';
+import SwiggyLivePage from './pages/SwiggyLivePage';
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/campus-drop/orders" element={<CampusOrdersPage />} />
           <Route path="/campus-drop/orders/:id" element={<CampusOrderPage />} />
           <Route path="/campus-drop/economics" element={<CampusEconomicsPage />} />
+          <Route path="/live" element={<SwiggyLivePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
