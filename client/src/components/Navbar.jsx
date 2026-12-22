@@ -10,13 +10,14 @@ import {
   Radio,
   Search,
   ShoppingBag,
+  Soup,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import SwiggyLogo from './SwiggyLogo';
 
 export default function Navbar() {
-  const { cart, selectedCity, setLocationOpen } = useApp();
+  const { cart, selectedCity, setLocationOpen, place } = useApp();
   const { pathname } = useLocation();
   const [liveConnected, setLiveConnected] = useState(false);
   const itemCount = cart?.bill?.itemCount || 0;
@@ -41,17 +42,22 @@ export default function Navbar() {
           <button
             type="button"
             className="location-btn"
-            onClick={() => setLocationOpen(true)}
+            onClick={() => (place ? place.open() : setLocationOpen(true))}
             title="Change delivery location"
           >
             <MapPin size={16} color="#fc8019" />
-            <span className="loc-label">{selectedCity}</span>
-            <span className="loc-sub">India</span>
+            <span className="loc-label">{place ? place.label : selectedCity}</span>
+            {!place && <span className="loc-sub">India</span>}
             <ChevronDown size={15} color="#fc8019" />
           </button>
         </div>
 
         <nav className="nav-links" aria-label="Main navigation">
+          <NavLink to="/ghar-ka-khana" className="nav-link nav-link-featured">
+            <Soup size={17} />
+            <span className="nav-label">Ghar Ka Khana</span>
+          </NavLink>
+
           <NavLink to="/campus-drop" className="nav-link nav-link-featured">
             <GraduationCap size={17} />
             <span className="nav-label">Campus Drop</span>

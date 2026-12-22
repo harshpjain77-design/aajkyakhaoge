@@ -3,6 +3,7 @@ const path = require('path');
 const { dataFile } = require('../config/env');
 const { createInitialData, RESTAURANTS, COUPONS, CITIES, CUISINE_CAROUSEL } = require('../data/seed');
 const { createCampusSeedData } = require('../data/campusSeed');
+const { createGharSeed } = require('../ghar/seed');
 
 class JsonStore {
   constructor(filePath) {
@@ -35,12 +36,15 @@ class JsonStore {
             mealPlans: Array.isArray(savedCampus.mealPlans) ? savedCampus.mealPlans : defaultCampus.mealPlans,
             menuVotes: savedCampus.menuVotes && typeof savedCampus.menuVotes === 'object' ? savedCampus.menuVotes : defaultCampus.menuVotes,
             userVotes: savedCampus.userVotes && typeof savedCampus.userVotes === 'object' ? savedCampus.userVotes : defaultCampus.userVotes,
-            itemRatings: savedCampus.itemRatings && typeof savedCampus.itemRatings === 'object' ? savedCampus.itemRatings : defaultCampus.itemRatings,
+            // Stores saved before version 2 hold made-up sample rating counts, so those are dropped.
+            itemRatings: savedCampus.ratingsVersion === 2 && savedCampus.itemRatings ? savedCampus.itemRatings : defaultCampus.itemRatings,
+            ratingsVersion: 2,
             seedBatches: Array.isArray(savedCampus.seedBatches) ? savedCampus.seedBatches : defaultCampus.seedBatches,
             seedPlanCommitments: Array.isArray(savedCampus.seedPlanCommitments) ? savedCampus.seedPlanCommitments : defaultCampus.seedPlanCommitments,
             supportTickets: Array.isArray(savedCampus.supportTickets) ? savedCampus.supportTickets : defaultCampus.supportTickets,
             stockOverrides: savedCampus.stockOverrides && typeof savedCampus.stockOverrides === 'object' ? savedCampus.stockOverrides : defaultCampus.stockOverrides,
           },
+          ghar: { ...createGharSeed(), ...(parsed.ghar?.version === 2 ? parsed.ghar : {}) },
           restaurants: RESTAURANTS,
           coupons: COUPONS,
           cities: CITIES,
@@ -55,6 +59,7 @@ class JsonStore {
     this.data = {
       ...createInitialData(),
       campus: createCampusSeedData(),
+      ghar: createGharSeed(),
     };
     this.persist();
   }
@@ -71,6 +76,7 @@ class JsonStore {
         orders: this.data.orders,
         favorites: this.data.favorites,
         campus: this.data.campus,
+        ghar: this.data.ghar,
       },
       null,
       2
@@ -104,6 +110,7 @@ class JsonStore {
     this.data = {
       ...createInitialData(),
       campus: createCampusSeedData(),
+      ghar: createGharSeed(),
     };
     this.persist();
   }

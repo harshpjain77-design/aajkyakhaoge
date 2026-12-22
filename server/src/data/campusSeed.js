@@ -1,10 +1,10 @@
 const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=80`;
 
 const HOSTELS = [
-  { id: 'hostel-a', name: 'Hostel A — Main Gate', cluster: 'North Cluster', dropRack: 'Rack A · North Gate Desk', walkTime: '1 min', activeStudents: 420 },
-  { id: 'hostel-b', name: 'Hostel B — Tech Block Gate', cluster: 'North Cluster', dropRack: 'Rack B · Tech Gate Desk', walkTime: '2 min', activeStudents: 380 },
-  { id: 'girls-2', name: 'Girls Hostel — Gate 2', cluster: 'East Cluster', dropRack: 'Rack C · East Gate Desk', walkTime: '1 min', activeStudents: 310 },
-  { id: 'pg-c', name: 'PG Cluster — Block C Arch', cluster: 'South Cluster', dropRack: 'Rack D · South Arch Shelf', walkTime: '2 min', activeStudents: 240 },
+  { id: 'hostel-a', name: 'IIT Bombay, Powai', cluster: 'North Cluster', dropRack: 'Rack A · North Gate Desk', walkTime: '1 min' },
+  { id: 'hostel-b', name: 'IIM Mumbai (NITIE), Powai', cluster: 'North Cluster', dropRack: 'Rack B · Tech Gate Desk', walkTime: '2 min' },
+  { id: 'girls-2', name: 'VJTI, Matunga', cluster: 'East Cluster', dropRack: 'Rack C · East Gate Desk', walkTime: '1 min' },
+  { id: 'pg-c', name: 'LTCE, Koparkhairane', cluster: 'South Cluster', dropRack: 'Rack D · South Arch Shelf', walkTime: '2 min' },
 ];
 
 const SLOTS = [
@@ -636,13 +636,9 @@ function createCampusSeedData() {
     mealPlans: [],
     menuVotes: Object.fromEntries(MENU_VOTE_ITEMS.map((i) => [i.id, i.initialVotes])),
     userVotes: {},
-    itemRatings: {
-      'cd-rajma-bowl': { count: 14, tags: { 'Value for money': 9, 'Filling portion': 8, 'Hot & fresh': 7, 'On-time drop': 11 } },
-      'cd-chicken-bowl': { count: 11, tags: { 'Filling portion': 9, 'Hot & fresh': 8, 'On-time drop': 8 } },
-      'cd-masala-dosa': { count: 9, tags: { 'On-time drop': 8, 'Value for money': 7, 'Easy gate pickup': 6 } },
-      'cd-paneer-roll': { count: 8, tags: { 'Easy gate pickup': 7, 'Value for money': 5 } },
-      'cd-momos-box': { count: 10, tags: { 'Value for money': 8, 'Hot & fresh': 6 } },
-    },
+    // Counts start at zero and come only from collected orders.
+    itemRatings: {},
+    ratingsVersion: 2,
     seedBatches: [
       { id: 'seed-1', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-haldirams', orderCount: 3, createdAt: earlier1 },
       { id: 'seed-2', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-meghana', orderCount: 2, createdAt: earlier2 },

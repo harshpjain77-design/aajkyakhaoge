@@ -5,11 +5,13 @@ const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const server = spawn(npmCmd, ['--prefix', 'server', 'run', 'dev'], {
   stdio: 'inherit',
   env: process.env,
+  shell: process.platform === 'win32', // current Node versions refuse to start npm.cmd without it
 });
 
 const client = spawn(npmCmd, ['--prefix', 'client', 'run', 'dev'], {
   stdio: 'inherit',
   env: process.env,
+  shell: process.platform === 'win32', // current Node versions refuse to start npm.cmd without it
 });
 
 function shutdown(signal) {

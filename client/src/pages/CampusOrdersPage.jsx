@@ -20,7 +20,7 @@ export default function CampusOrdersPage() {
         My Campus Drops
       </h1>
       <p className="section-subtitle" style={{ marginBottom: 22 }}>
-        Timed hostel-gate drop orders with sealed bag codes &amp; handover status.
+        Timed college-gate drop orders with sealed bag codes &amp; handover status.
       </p>
 
       {loading ? (
@@ -30,8 +30,8 @@ export default function CampusOrdersPage() {
           <div className="empty-state-icon">
             <Package size={30} />
           </div>
-          <h2>No hostel drops yet</h2>
-          <p>Pick a Lunch or Dinner drop slot and get meals under budget at your hostel gate.</p>
+          <h2>No college drops yet</h2>
+          <p>Pick a Lunch or Dinner drop slot and get meals under budget at your college gate.</p>
           <Link to="/campus-drop" className="btn btn-primary">
             Explore Campus Drop
           </Link>

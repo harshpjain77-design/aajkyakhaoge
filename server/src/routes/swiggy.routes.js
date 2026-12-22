@@ -44,7 +44,7 @@ function requireSwiggySession(req, res, next) {
 }
 
 function resolveReturnTo(rawOrigin, rawPath = '/live') {
-  const safePath = rawPath === '/campus-drop' ? '/campus-drop' : '/live';
+  const safePath = ['/campus-drop', '/ghar-ka-khana', '/campus-picks'].includes(rawPath) ? rawPath : '/live';
   const fallback = `http://localhost:${port}${safePath}`;
   if (!rawOrigin) return fallback;
   try {
@@ -370,4 +370,5 @@ router.post('/call', requireSwiggySession, async (req, res, next) => {
 module.exports = {
   router,
   resolveReturnTo,
+  getSessionFromReq,
 };

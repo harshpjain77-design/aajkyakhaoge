@@ -21,6 +21,8 @@ export default function Footer() {
             <h4>Company</h4>
             <ul>
               <li><Link to="/">Home</Link></li>
+              <li><Link to="/ghar-ka-khana">Ghar Ka Khana</Link></li>
+              <li><Link to="/campus-picks">Campus Picks</Link></li>
               <li><Link to="/search">Search Dishes</Link></li>
               <li><Link to="/offers">Offers &amp; Coupons</Link></li>
               <li><Link to="/orders">Orders</Link></li>
@@ -38,7 +40,7 @@ export default function Footer() {
           <div>
             <h4>Challenge Note</h4>
             <ul>
-              <li>No sign-in required</li>
+              <li>No sign-in for regular orders</li>
               <li>Simulated checkout &amp; tracking</li>
               <li>Server-computed GST &amp; bills</li>
               <li>Educational prototype</li>

@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GraduationCap, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useApp } from '../context/AppContext';
 import RestaurantCard from '../components/RestaurantCard';
 import SafeImage from '../components/SafeImage';
+import { HomeHero } from '../ghar/GharHero';
+import { useRise } from '../ghar/motion';
 import AllInFilterBar from '../components/AllInFilterBar';
 import OverBudgetPanel from '../components/OverBudgetPanel';
 
@@ -116,8 +118,12 @@ export default function HomePage() {
     ? `${restaurants.length} of ${totalBeforeBudget} restaurants ≤ ₹${maxAllIn}`
     : `${fulfillmentLabel} totals`;
 
+  const root = useRef(null);
+  useRise(root, [restaurants]);
+
   return (
-    <div className="container">
+    <div className="container" ref={root}>
+      <HomeHero />
       {/* Flagship Campus Drop Entry Banner (Unified Swiggy Theme) */}
       <div className="home-promo-banner">
         <div className="home-promo-left">
@@ -126,7 +132,7 @@ export default function HomePage() {
           </span>
           <div>
             <div className="home-promo-title">
-              New: Swiggy <span>Campus Drop</span> — ₹7 Hostel Gate Delivery + Budget Buddy
+              New: Swiggy <span>Campus Drop</span> — ₹7 College Gate Delivery + Budget Buddy
             </div>
             <div className="home-promo-sub">
               Order individually from budget meals, share Lunch (12:30 PM) or Dinner (8:30 PM) drops, and pick up with a sealed bag code.
