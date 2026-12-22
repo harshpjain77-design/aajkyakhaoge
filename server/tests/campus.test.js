@@ -246,3 +246,64 @@ test('live Swiggy MCP dishes can be added straight into Campus Drop cart and che
   assert.equal(ord.data.order.items[0].isLiveSwiggy, true);
   assert.match(ord.data.order.bagCode, /^[A-Z][2-9]-[A-Z][2-9]$/);
 });
+
+test('Budget Buddy shows closest in-stock diet-matching alternatives clearly marked when few options fit under budget', () => {
+  const slot = { ...SLOTS[1], isOpen: true };
+  const result = recommendBudgetMeals({
+    items: getAllCampusItems(),
+    slot,
+    dietOverride: 'veg',
+    budgetOverride: 60,
+  });
+  assert.equal(result.suggestions.length, 0);
+  assert.equal(result.fewOptionsUnderBudget, true);
+  assert.equal(result.closestAlternatives.length, 3);
+  for (const alt of result.closestAlternatives) {
+    assert.equal(alt.veg, true);
+    assert.equal(alt.isClosestAlternative, true);
+    assert.ok(alt.overBudgetBy > 0);
+    assert.equal(alt.priceBreakdown.allInTotal, 60 + alt.overBudgetBy);
+  }
+});
+
+test('Budget Buddy optional weekly budget and search-to-order conversion tracking work end-to-end', async () => {
+  const guest = 'guest-buddy-mvp';
+
+  const setWeekly = await api('/api/campus/budget-buddy/settings', {
+    method: 'PUT',
+    guestId: guest,
+    body: { weeklyBudget: 600 },
+  });
+  assert.equal(setWeekly.status, 200);
+  assert.equal(setWeekly.data.weeklyBudgetStatus.weeklyBudget, 600);
+
+  const searchRes = await api('/api/campus/budget-buddy', {
+    method: 'POST',
+    guestId: guest,
+    body: { slotId: 'dinner-2030', diet: 'veg', budget: 150, query: 'veg', trackSearch: true },
+  });
+  assert.equal(searchRes.status, 200);
+  assert.ok(searchRes.data.stats.totalSearches >= 1);
+  const pickId = searchRes.data.suggestions[0].id;
+
+  const added = await api('/api/campus/cart/items', {
+    method: 'POST',
+    guestId: guest,
+    body: { slotId: 'dinner-2030', hostelId: 'hostel-a', itemId: pickId, quantity: 1, source: 'budget-buddy' },
+  });
+  assert.equal(added.status, 200);
+
+  const ord = await api('/api/campus/orders', {
+    method: 'POST',
+    guestId: guest,
+    body: { slotId: 'dinner-2030', hostelId: 'hostel-a', paymentMethod: 'UPI' },
+  });
+  assert.equal(ord.status, 201);
+
+  const statsRes = await api('/api/campus/budget-buddy/stats', { guestId: guest });
+  assert.equal(statsRes.status, 200);
+  assert.ok(statsRes.data.stats.ordersConverted >= 1);
+  assert.ok(statsRes.data.stats.searchToOrderRate > 0);
+  assert.equal(statsRes.data.weeklyBudgetStatus.spentThisWeek, ord.data.order.bill.toPay);
+  assert.equal(statsRes.data.weeklyBudgetStatus.remainingThisWeek, 600 - ord.data.order.bill.toPay);
+});

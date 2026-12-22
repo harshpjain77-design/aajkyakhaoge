@@ -75,13 +75,16 @@ function recommendBudgetMeals({
       parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
       slotOpen: false,
       totalMatches: 0,
+      fewOptionsUnderBudget: true,
       suggestions: [],
+      closestAlternatives: [],
       message: 'This drop slot is locked. Switch to an open slot or enable Demo Open Mode.',
     };
   }
 
   // Step 1: Hard filters ONLY — real prices, real stock, real diet
   const hardFiltered = [];
+  const overBudgetEligible = [];
   for (const item of items) {
     const remainingStock =
       stockOverrides[item.id] !== undefined ? stockOverrides[item.id] : item.stock;
@@ -91,9 +94,11 @@ function recommendBudgetMeals({
     if (diet === 'non-veg' && item.veg) continue;
 
     const priceBreakdown = computeAllInItemPrice(item.price, studentFee, gstRate);
-    if (priceBreakdown.allInTotal > maxBudget) continue;
-
-    hardFiltered.push({ item, remainingStock, priceBreakdown });
+    if (priceBreakdown.allInTotal <= maxBudget) {
+      hardFiltered.push({ item, remainingStock, priceBreakdown });
+    } else {
+      overBudgetEligible.push({ item, remainingStock, priceBreakdown });
+    }
   }
 
   // Step 2: Score & rank by preference match + value-for-money + verified ratings + on-time record
@@ -171,16 +176,58 @@ function recommendBudgetMeals({
 
   // Step 3: Return strictly top 3 options (never invent unavailable dishes!)
   const top3 = scored.slice(0, 3);
+  const fewOptionsUnderBudget = top3.length < 3;
+
+  // Main risk mitigation: if fewer than 3 options fit under budget, show closest in-stock diet-matching alternatives clearly marked.
+  const closestNeeded = Math.max(0, 3 - top3.length);
+  const closestAlternatives =
+    closestNeeded > 0
+      ? overBudgetEligible
+          .map(({ item, remainingStock, priceBreakdown }) => {
+            const overBudgetBy = priceBreakdown.allInTotal - maxBudget;
+            return {
+              id: item.id,
+              partnerId: item.partnerId,
+              restaurantName: item.restaurantName,
+              name: item.name,
+              category: item.category,
+              veg: item.veg,
+              protein: item.protein,
+              spice: item.spice,
+              image: item.image,
+              description: item.description,
+              onTimeRate: item.onTimeRate,
+              remainingStock,
+              priceBreakdown,
+              score: 0,
+              isClosestAlternative: true,
+              overBudgetBy,
+              reason: `₹${priceBreakdown.allInTotal} all-in — ₹${overBudgetBy} over your ₹${maxBudget} budget (closest in-stock match from ${item.restaurantName}).`,
+            };
+          })
+          .sort((a, b) => a.overBudgetBy - b.overBudgetBy || b.onTimeRate - a.onTimeRate)
+          .slice(0, closestNeeded)
+      : [];
+
+  let message;
+  if (top3.length >= 3) {
+    message = `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (food + ₹${studentFee} drop fee + GST). Tap Confirm & Add — nothing is ordered without a tap.`;
+  } else if (top3.length > 0) {
+    message = `Only ${top3.length} in-stock ${diet === 'any' ? '' : diet + ' '}option${top3.length === 1 ? '' : 's'} fit within ₹${maxBudget} all-in. Showing ${closestAlternatives.length} closest option${closestAlternatives.length === 1 ? '' : 's'} clearly marked above budget below.`;
+  } else if (closestAlternatives.length > 0) {
+    message = `No ${diet === 'any' ? '' : diet + ' '}options fit within ₹${maxBudget} all-in right now. Here are the ${closestAlternatives.length} closest in-stock options (clearly marked over budget).`;
+  } else {
+    message = `No ${diet === 'any' ? '' : diet + ' '}meals currently available for this slot.`;
+  }
 
   return {
     parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
     slotOpen: true,
     totalMatches: scored.length,
+    fewOptionsUnderBudget,
     suggestions: top3,
-    message:
-      top3.length > 0
-        ? `Found ${scored.length} in-stock match${scored.length === 1 ? '' : 'es'} under ₹${maxBudget} all-in (including ₹${studentFee} drop fee + GST). Tap ADD to confirm — nothing is added automatically.`
-        : `No ${diet === 'any' ? '' : diet + ' '}meals currently fit within ₹${maxBudget} all-in. Try increasing your budget by ₹20–₹40.`,
+    closestAlternatives,
+    message,
   };
 }
 

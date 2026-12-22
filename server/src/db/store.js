@@ -38,6 +38,19 @@ class JsonStore {
             seedBatches: Array.isArray(savedCampus.seedBatches) ? savedCampus.seedBatches : defaultCampus.seedBatches,
             supportTickets: Array.isArray(savedCampus.supportTickets) ? savedCampus.supportTickets : defaultCampus.supportTickets,
             stockOverrides: savedCampus.stockOverrides && typeof savedCampus.stockOverrides === 'object' ? savedCampus.stockOverrides : defaultCampus.stockOverrides,
+            weeklyBudgets: savedCampus.weeklyBudgets && typeof savedCampus.weeklyBudgets === 'object' ? savedCampus.weeklyBudgets : {},
+            budgetBuddyStats:
+              savedCampus.budgetBuddyStats && typeof savedCampus.budgetBuddyStats === 'object'
+                ? {
+                    totalSearches: Number(savedCampus.budgetBuddyStats.totalSearches || 0),
+                    addToCartTaps: Number(savedCampus.budgetBuddyStats.addToCartTaps || 0),
+                    ordersConverted: Number(savedCampus.budgetBuddyStats.ordersConverted || 0),
+                    byGuest:
+                      savedCampus.budgetBuddyStats.byGuest && typeof savedCampus.budgetBuddyStats.byGuest === 'object'
+                        ? savedCampus.budgetBuddyStats.byGuest
+                        : {},
+                  }
+                : { totalSearches: 0, addToCartTaps: 0, ordersConverted: 0, byGuest: {} },
           },
           restaurants: RESTAURANTS,
           coupons: COUPONS,
@@ -52,7 +65,11 @@ class JsonStore {
 
     this.data = {
       ...createInitialData(),
-      campus: createCampusSeedData(),
+      campus: {
+        ...createCampusSeedData(),
+        weeklyBudgets: {},
+        budgetBuddyStats: { totalSearches: 0, addToCartTaps: 0, ordersConverted: 0, byGuest: {} },
+      },
     };
     this.persist();
   }
@@ -101,7 +118,11 @@ class JsonStore {
   reset() {
     this.data = {
       ...createInitialData(),
-      campus: createCampusSeedData(),
+      campus: {
+        ...createCampusSeedData(),
+        weeklyBudgets: {},
+        budgetBuddyStats: { totalSearches: 0, addToCartTaps: 0, ordersConverted: 0, byGuest: {} },
+      },
     };
     this.persist();
   }

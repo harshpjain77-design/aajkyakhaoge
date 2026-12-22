@@ -114,7 +114,7 @@ export default function CampusDropPage() {
     [specialsData, bundledSpecialId]
   );
 
-  const runBudgetBuddy = async (customQuery) => {
+  const runBudgetBuddy = async (customQuery, trackSearch = true) => {
     const q = customQuery !== undefined ? customQuery : buddyQuery;
     setBuddyLoading(true);
     try {
@@ -125,6 +125,7 @@ export default function CampusDropPage() {
           slotId: selectedSlotId,
           diet: buddyDiet,
           budget: Number(buddyBudget) || undefined,
+          trackSearch,
         },
       });
       setBuddyResult(data);
@@ -137,16 +138,16 @@ export default function CampusDropPage() {
 
   useEffect(() => {
     if (!loading && overview) {
-      runBudgetBuddy('Veg, under ₹150');
+      runBudgetBuddy('Veg, under ₹150', false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedSlotId]);
 
-  const addToSlotCart = async (itemId) => {
+  const addToSlotCart = async (itemId, source) => {
     try {
       const updated = await apiFetch('/api/campus/cart/items', {
         method: 'POST',
-        body: { slotId: selectedSlotId, hostelId: selectedHostelId, itemId, quantity: 1 },
+        body: { slotId: selectedSlotId, hostelId: selectedHostelId, itemId, quantity: 1, ...(source ? { source } : {}) },
       });
       setOverview((prev) => ({
         ...prev,
@@ -387,9 +388,14 @@ export default function CampusDropPage() {
               Tell us your diet &amp; budget — get 3 all-in options
             </h2>
           </div>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-            Suggest-then-confirm · Never auto-adds or invents prices
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
+              Suggest-then-confirm · Never auto-adds or invents prices
+            </span>
+            <Link to="/budget-buddy" style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-ink)' }}>
+              Open full Budget Buddy MVP →
+            </Link>
+          </div>
         </div>
 
         <form
@@ -482,12 +488,53 @@ export default function CampusDropPage() {
                       type="button"
                       className="btn btn-primary"
                       style={{ width: '100%', padding: '8px 12px', fontSize: 12 }}
-                      onClick={() => addToSlotCart(s.id)}
+                      onClick={() => addToSlotCart(s.id, 'budget-buddy')}
                     >
                       ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+            {buddyResult.closestAlternatives?.length > 0 && (
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--warn-border)' }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', marginBottom: 8 }}>
+                  Closest options above budget (clearly marked)
+                </div>
+                <div className="buddy-results">
+                  {buddyResult.closestAlternatives.map((s) => (
+                    <div key={s.id} className="buddy-pick" style={{ borderColor: 'var(--warn-border)' }}>
+                      <div className="buddy-pick-top">
+                        <SafeImage src={s.image} alt={s.name} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#b45309', marginBottom: 2 }}>
+                            +₹{s.overBudgetBy} OVER BUDGET
+                          </div>
+                          <div style={{ fontWeight: 800, fontSize: 14, lineHeight: 1.25 }}>
+                            {s.name}
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginTop: 2 }}>
+                            ₹{s.priceBreakdown.allInTotal} all-in{' '}
+                            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+                              (₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="buddy-reason" style={{ background: 'var(--warn-soft)', color: '#92400e' }}>
+                        {s.reason}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ width: '100%', padding: '8px 12px', fontSize: 12 }}
+                        onClick={() => addToSlotCart(s.id, 'budget-buddy')}
+                      >
+                        ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
