@@ -8,15 +8,13 @@ export default function Footer() {
       <div className="container">
         <div className="footer-grid">
           <div>
-            <Link to="/" className="brand-mark" style={{ color: '#fff', marginBottom: 12 }}>
-              <SwiggyLogo size={38} inverted />
-              <span className="brand-text" style={{ color: '#fff' }}>
-                Swiggy
-              </span>
+            <Link to="/" className="brand-mark" style={{ marginBottom: 12 }}>
+              <SwiggyLogo size={38} />
+              <span className="brand-text">Swiggy</span>
             </Link>
-            <p style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 300, color: '#9ca3af' }}>
+            <p style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 300, color: 'var(--text-secondary)', margin: 0 }}>
               Swiggy clone prototype created for the <strong>Swiggy Food for Thought Challenge</strong>.
-              Full-stack discovery, menu browsing, cart, coupons, checkout, and order tracking.
+              Full-stack discovery, menu browsing, cart, coupons, Campus Drop pooling, and order tracking.
             </p>
           </div>
           <div>

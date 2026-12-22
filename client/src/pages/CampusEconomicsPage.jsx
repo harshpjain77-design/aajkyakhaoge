@@ -62,7 +62,7 @@ export default function CampusEconomicsPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14, marginBottom: 18 }}>
         <div>
-          <span className="status-pill" style={{ background: '#1c1e21', color: '#fff' }}>
+          <span className="status-pill">
             FOOD FOR THOUGHT 2.0 · UNIT ECONOMICS
           </span>
           <h1 className="section-title" style={{ marginTop: 8 }}>
@@ -108,7 +108,7 @@ export default function CampusEconomicsPage() {
         </div>
       </div>
 
-      <div className="checkout-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="split-grid-equal">
         <div className="panel">
           <h2 className="panel-title">
             <Calculator size={19} color="#fc8019" /> Live Economics Simulator
@@ -174,32 +174,34 @@ export default function CampusEconomicsPage() {
           <h2 className="panel-title">
             <TrendingUp size={19} color="#1ba672" /> Baseline Contribution by Trip Density
           </h2>
-          <table className="econ-table">
-            <thead>
-              <tr>
-                <th>Orders / Trip</th>
-                <th>Rider / Order</th>
-                <th>Swiggy Contrib.</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.tableRows || []).map((row) => (
-                <tr key={row.ordersPerTrip}>
-                  <td><strong>{row.ordersPerTrip}</strong></td>
-                  <td>₹{row.riderPerOrder}</td>
-                  <td style={{ fontWeight: 800, color: row.swiggyContribution >= 0 ? 'var(--veg)' : 'var(--non-veg)' }}>
-                    {row.swiggyContribution >= 0 ? `₹${row.swiggyContribution}` : `−₹${Math.abs(row.swiggyContribution)}`}
-                  </td>
-                  <td>
-                    <span className={`status-pill ${row.ordersPerTrip >= 5 ? 'DELIVERED' : row.swiggyContribution < 0 ? 'CANCELLED' : ''}`}>
-                      {row.ordersPerTrip >= 5 ? 'Launch Gate' : row.swiggyContribution >= 0 ? 'Profitable' : 'Loss'}
-                    </span>
-                  </td>
+          <div className="table-wrap">
+            <table className="econ-table">
+              <thead>
+                <tr>
+                  <th>Orders / Trip</th>
+                  <th>Rider / Order</th>
+                  <th>Swiggy Contrib.</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(data?.tableRows || []).map((row) => (
+                  <tr key={row.ordersPerTrip}>
+                    <td><strong>{row.ordersPerTrip}</strong></td>
+                    <td>₹{row.riderPerOrder}</td>
+                    <td style={{ fontWeight: 800, color: row.swiggyContribution >= 0 ? 'var(--veg-ink)' : 'var(--non-veg)' }}>
+                      {row.swiggyContribution >= 0 ? `₹${row.swiggyContribution}` : `−₹${Math.abs(row.swiggyContribution)}`}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${row.ordersPerTrip >= 5 ? 'DELIVERED' : row.swiggyContribution < 0 ? 'CANCELLED' : ''}`}>
+                        {row.ordersPerTrip >= 5 ? 'Launch Gate' : row.swiggyContribution >= 0 ? 'Profitable' : 'Loss'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div className="demo-note" style={{ marginTop: 16 }}>
             <strong>Public Scale Context:</strong> A public summary of Swiggy&apos;s FY26 results puts
@@ -213,36 +215,38 @@ export default function CampusEconomicsPage() {
       {data?.activeBatches && (
         <div className="panel">
           <h2 className="panel-title">Live Slot Batch Tickets (Grouped by Hostel Gate)</h2>
-          <table className="econ-table">
-            <thead>
-              <tr>
-                <th>Slot</th>
-                <th>Hostel Gate</th>
-                <th>Orders</th>
-                <th>Partner Kitchens</th>
-                <th>Est. Contrib / Order</th>
-                <th>Gate Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.activeBatches.map((b, idx) => (
-                <tr key={idx}>
-                  <td><strong>{b.slotLabel}</strong></td>
-                  <td>{b.hostelName}</td>
-                  <td><strong>{b.orders}</strong></td>
-                  <td>{b.restaurants.join(', ')}</td>
-                  <td style={{ fontWeight: 700, color: b.contributionPerOrder >= 0 ? 'var(--veg)' : 'var(--non-veg)' }}>
-                    ₹{b.contributionPerOrder}
-                  </td>
-                  <td>
-                    <span className={`status-pill ${b.status === 'LAUNCH_GATE_MET' ? 'DELIVERED' : ''}`}>
-                      {b.status.replaceAll('_', ' ')}
-                    </span>
-                  </td>
+          <div className="table-wrap">
+            <table className="econ-table">
+              <thead>
+                <tr>
+                  <th>Slot</th>
+                  <th>Hostel Gate</th>
+                  <th>Orders</th>
+                  <th>Partner Kitchens</th>
+                  <th>Est. Contrib / Order</th>
+                  <th>Gate Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.activeBatches.map((b, idx) => (
+                  <tr key={idx}>
+                    <td><strong>{b.slotLabel}</strong></td>
+                    <td>{b.hostelName}</td>
+                    <td><strong>{b.orders}</strong></td>
+                    <td>{b.restaurants.join(', ')}</td>
+                    <td style={{ fontWeight: 700, color: b.contributionPerOrder >= 0 ? 'var(--veg-ink)' : 'var(--non-veg)' }}>
+                      ₹{b.contributionPerOrder}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${b.status === 'LAUNCH_GATE_MET' ? 'DELIVERED' : ''}`}>
+                        {b.status.replaceAll('_', ' ')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -254,36 +258,38 @@ export default function CampusEconomicsPage() {
             <p className="section-subtitle" style={{ marginBottom: 12 }}>
               Orders are clustered by hostel gate proximity and automatically split above {ops.maxBagsPerTrip} bags to protect transit time and thermal quality.
             </p>
-            <table className="econ-table">
-              <thead>
-                <tr>
-                  <th>Trip</th>
-                  <th>Cluster</th>
-                  <th>Bags</th>
-                  <th>Route Sequence (Pickups → Gates)</th>
-                  <th>Est. Transit</th>
-                  <th>Thermal Risk</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ops.trips.map((t) => (
-                  <tr key={t.tripId}>
-                    <td><strong>{t.tripId}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.slotLabel}</div></td>
-                    <td>{t.cluster}</td>
-                    <td><strong>{t.bagCount}/{t.maxBags}</strong></td>
-                    <td style={{ fontSize: 12.5 }}>
-                      {t.pickupSequence.join(' + ')} → <strong>{t.dropSequence.join(' → ')}</strong>
-                    </td>
-                    <td>~{t.estTransitMins} mins</td>
-                    <td>
-                      <span className={`status-pill ${t.thermalRisk === 'THERMAL_SAFE' ? 'DELIVERED' : t.thermalRisk === 'SPLIT_RECOMMENDED' ? 'CANCELLED' : ''}`}>
-                        {t.thermalRisk.replaceAll('_', ' ')}
-                      </span>
-                    </td>
+            <div className="table-wrap">
+              <table className="econ-table">
+                <thead>
+                  <tr>
+                    <th>Trip</th>
+                    <th>Cluster</th>
+                    <th>Bags</th>
+                    <th>Route Sequence (Pickups → Gates)</th>
+                    <th>Est. Transit</th>
+                    <th>Thermal Risk</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {ops.trips.map((t) => (
+                    <tr key={t.tripId}>
+                      <td><strong>{t.tripId}</strong><div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.slotLabel}</div></td>
+                      <td>{t.cluster}</td>
+                      <td><strong>{t.bagCount}/{t.maxBags}</strong></td>
+                      <td style={{ fontSize: 12.5 }}>
+                        {t.pickupSequence.join(' + ')} → <strong>{t.dropSequence.join(' → ')}</strong>
+                      </td>
+                      <td>~{t.estTransitMins} mins</td>
+                      <td>
+                        <span className={`status-pill ${t.thermalRisk === 'THERMAL_SAFE' ? 'DELIVERED' : t.thermalRisk === 'SPLIT_RECOMMENDED' ? 'CANCELLED' : ''}`}>
+                          {t.thermalRisk.replaceAll('_', ' ')}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="panel">
@@ -291,27 +297,27 @@ export default function CampusEconomicsPage() {
             <p className="section-subtitle" style={{ marginBottom: 14 }}>
               Slow kitchens start earlier so every bag lands hot together at dispatch. Crisp-sensitive dishes (dosa/rolls) are flagged <strong>Pack Last</strong>.
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
               {ops.kitchenTickets.map((kt) => (
-                <div key={`${kt.slotId}-${kt.partnerId}`} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, background: '#fafafa' }}>
+                <div key={`${kt.slotId}-${kt.partnerId}`} className="ticket-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
                     <div>
                       <strong style={{ fontSize: 14 }}>{kt.restaurantName}</strong>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{kt.slotLabel} · Prep {kt.prepLeadMins}m</div>
                     </div>
-                    <span className="status-pill" style={{ background: '#1c1e21', color: '#fff' }}>
+                    <span className="status-pill neutral">
                       {kt.totalUnits} units
                     </span>
                   </div>
-                  <div style={{ display: 'flex', gap: 12, fontSize: 12, marginBottom: 10, color: '#065f46', fontWeight: 700 }}>
+                  <div style={{ display: 'flex', gap: 12, fontSize: 12, marginBottom: 10, color: 'var(--veg-ink)', fontWeight: 700 }}>
                     <span>Start: {kt.startCookingAt}</span>
                     <span>Pack by: {kt.packBy}</span>
                   </div>
-                  <div style={{ display: 'grid', gap: 5, fontSize: 12.5 }}>
+                  <div style={{ display: 'grid', gap: 6, fontSize: 12.5 }}>
                     {kt.items.map((it) => (
-                      <div key={it.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                      <div key={it.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                         <span>{it.quantity} × {it.name}</span>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: it.thermalClass === 'CRISP_SENSITIVE' ? '#92400e' : '#535665' }}>
+                        <span className={`tag-mini ${it.thermalClass === 'CRISP_SENSITIVE' ? 'tag-warn' : ''}`} style={{ flexShrink: 0 }}>
                           {it.thermalClass === 'CRISP_SENSITIVE' ? 'PACK LAST' : 'HOT HOLD'}
                         </span>
                       </div>
@@ -324,52 +330,56 @@ export default function CampusEconomicsPage() {
 
           <div className="panel">
             <h2 className="panel-title">Research-Backed Hostel Drop Failure Modes &amp; Mitigations</h2>
-            <table className="econ-table">
-              <thead>
-                <tr>
-                  <th>Real-World Failure Mode</th>
-                  <th>Engineering / Ops Fix</th>
-                  <th>Outcome</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ops.mitigations.map((m) => (
-                  <tr key={m.failureMode}>
-                    <td><strong>{m.failureMode}</strong></td>
-                    <td>{m.solution}</td>
-                    <td style={{ color: 'var(--veg)', fontWeight: 700 }}>{m.impact}</td>
+            <div className="table-wrap">
+              <table className="econ-table">
+                <thead>
+                  <tr>
+                    <th>Real-World Failure Mode</th>
+                    <th>Engineering / Ops Fix</th>
+                    <th>Outcome</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {ops.mitigations.map((m) => (
+                    <tr key={m.failureMode}>
+                      <td><strong>{m.failureMode}</strong></td>
+                      <td>{m.solution}</td>
+                      <td style={{ color: 'var(--veg-ink)', fontWeight: 700 }}>{m.impact}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
 
       {/* Pilot Targets + Cut From MVP */}
-      <div className="checkout-grid" style={{ gridTemplateColumns: '1.1fr 0.9fr' }}>
+      <div className="split-grid-wide">
         <div className="panel">
           <h2 className="panel-title">
             <CheckCircle2 size={19} color="#1ba672" /> Pilot Success &amp; Kill Targets
           </h2>
-          <table className="econ-table">
-            <thead>
-              <tr>
-                <th>Measure</th>
-                <th>Target</th>
-                <th>Stop / Rethink If</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.pilotTargets || []).map((t) => (
-                <tr key={t.metric}>
-                  <td><strong>{t.metric}</strong></td>
-                  <td style={{ color: 'var(--veg)', fontWeight: 700 }}>{t.target}</td>
-                  <td style={{ color: 'var(--non-veg)', fontWeight: 600 }}>{t.stopIf}</td>
+          <div className="table-wrap">
+            <table className="econ-table">
+              <thead>
+                <tr>
+                  <th>Measure</th>
+                  <th>Target</th>
+                  <th>Stop / Rethink If</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(data?.pilotTargets || []).map((t) => (
+                  <tr key={t.metric}>
+                    <td><strong>{t.metric}</strong></td>
+                    <td style={{ color: 'var(--veg-ink)', fontWeight: 700 }}>{t.target}</td>
+                    <td style={{ color: 'var(--non-veg)', fontWeight: 600 }}>{t.stopIf}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="panel">

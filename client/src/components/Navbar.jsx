@@ -42,12 +42,8 @@ export default function Navbar() {
         </div>
 
         <nav className="nav-links" aria-label="Main navigation">
-          <NavLink
-            to="/campus-drop"
-            className="nav-link"
-            style={{ background: 'var(--brand-soft)', color: '#c2410c', fontWeight: 800 }}
-          >
-            <GraduationCap size={18} />
+          <NavLink to="/campus-drop" className="nav-link nav-link-featured">
+            <GraduationCap size={17} />
             <span className="nav-label">Campus Drop</span>
           </NavLink>
 

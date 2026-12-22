@@ -243,7 +243,7 @@ export default function CampusOrderPage() {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {order.canAdvance && (
-            <button type="button" className="btn btn-dark" onClick={handleAdvance}>
+            <button type="button" className="btn btn-primary" onClick={handleAdvance}>
               <FastForward size={15} /> Advance Stage (Demo Ops)
             </button>
           )}
@@ -255,7 +255,7 @@ export default function CampusOrderPage() {
         </div>
       </div>
 
-      <div className="checkout-grid" style={{ gridTemplateColumns: '1.15fr 0.85fr' }}>
+      <div className="split-grid-wide">
         <div>
           {/* Sealed Bag Code Pass (Offline-cached for hostel basement dead zones!) */}
           <div className="bag-pass">
@@ -324,7 +324,7 @@ export default function CampusOrderPage() {
                     letterSpacing: '0.08em',
                   }}
                 />
-                <button type="submit" className="btn btn-primary" style={{ background: '#1ba672' }}>
+                <button type="submit" className="btn btn-veg">
                   Confirm Pickup
                 </button>
               </form>

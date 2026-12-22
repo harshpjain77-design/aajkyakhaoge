@@ -44,7 +44,7 @@ export default function CampusOrdersPage() {
       ) : (
         <div style={{ display: 'grid', gap: 14 }}>
           {orders.map((order) => (
-            <Link key={order.id} to={`/campus-drop/orders/${order.id}`} className="panel" style={{ marginBottom: 0 }}>
+            <Link key={order.id} to={`/campus-drop/orders/${order.id}`} className="panel panel-link" style={{ marginBottom: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>

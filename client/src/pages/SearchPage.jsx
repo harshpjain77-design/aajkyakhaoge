@@ -103,7 +103,7 @@ export default function SearchPage() {
                 <p>No kitchens matched &ldquo;{query}&rdquo;.</p>
               </div>
             ) : (
-              <div className="rest-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
+              <div className="rest-grid rest-grid-compact">
                 {results.restaurants.map((r) => (
                   <RestaurantCard key={r.id} restaurant={r} />
                 ))}

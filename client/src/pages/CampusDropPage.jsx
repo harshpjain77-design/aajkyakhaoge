@@ -283,7 +283,7 @@ export default function CampusDropPage() {
               <Package size={16} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
             </Link>
 
-            <Link to="/campus-drop/economics" className="btn btn-dark">
+            <Link to="/campus-drop/economics" className="btn btn-outline">
               <BarChart3 size={16} /> Unit Economics
             </Link>
           </div>
@@ -354,32 +354,11 @@ export default function CampusDropPage() {
 
       {/* Live Cluster Consolidation Strip (Zero-discount density nudge!) */}
       {(overview.clusterSummary || []).filter((c) => c.slotId === selectedSlotId).length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 10,
-            marginBottom: 22,
-          }}
-        >
+        <div className="cluster-strip">
           {overview.clusterSummary
             .filter((c) => c.slotId === selectedSlotId)
             .map((c) => (
-              <div
-                key={`${c.slotId}-${c.cluster}`}
-                style={{
-                  flex: '1 1 260px',
-                  border: '1px solid var(--border)',
-                  borderRadius: 12,
-                  padding: '10px 14px',
-                  background: '#fff',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                  fontSize: 12.5,
-                }}
-              >
+              <div key={`${c.slotId}-${c.cluster}`} className="cluster-chip-card">
                 <div>
                   <strong>{c.cluster}</strong> · {c.totalOrders} orders ({c.tripCount} {c.tripCount === 1 ? 'trip' : 'auto-split trips'})
                   <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
@@ -405,7 +384,7 @@ export default function CampusDropPage() {
               Tell us your diet &amp; budget — get 3 all-in options
             </h2>
           </div>
-          <span style={{ fontSize: 12, color: '#9ca3af' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
             Suggest-then-confirm · Never auto-adds or invents prices
           </span>
         </div>
@@ -425,22 +404,22 @@ export default function CampusDropPage() {
           />
           <select
             className="buddy-input"
-            style={{ flex: '0 0 130px', minWidth: 120 }}
+            style={{ flex: '0 0 132px', minWidth: 120 }}
             value={buddyDiet}
             onChange={(e) => setBuddyDiet(e.target.value)}
             aria-label="Diet preference"
           >
-            <option value="auto" style={{ color: '#111' }}>Auto Diet</option>
-            <option value="veg" style={{ color: '#111' }}>Pure Veg</option>
-            <option value="non-veg" style={{ color: '#111' }}>Non-Veg</option>
-            <option value="any" style={{ color: '#111' }}>Any</option>
+            <option value="auto">Auto Diet</option>
+            <option value="veg">Pure Veg</option>
+            <option value="non-veg">Non-Veg</option>
+            <option value="any">Any</option>
           </select>
           <input
             type="number"
             min={60}
             max={500}
             className="buddy-input"
-            style={{ flex: '0 0 120px', minWidth: 110 }}
+            style={{ flex: '0 0 116px', minWidth: 108 }}
             value={buddyBudget}
             onChange={(e) => setBuddyBudget(Number(e.target.value))}
             aria-label="Max all-in budget"
@@ -470,9 +449,7 @@ export default function CampusDropPage() {
 
         {buddyResult && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ fontSize: 12.5, color: '#d1fae5', fontWeight: 600 }}>
-              {buddyResult.message}
-            </div>
+            <div className="buddy-message">{buddyResult.message}</div>
             {buddyResult.suggestions?.length > 0 && (
               <div className="buddy-results">
                 {buddyResult.suggestions.map((s) => (
@@ -582,7 +559,7 @@ export default function CampusDropPage() {
                               <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
                               <span className="stock-note">{item.remainingStock} left</span>
                               {item.thermalClass === 'CRISP_SENSITIVE' && (
-                                <span className="tag-mini" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                <span className="tag-mini tag-warn">
                                   Crisp · Pack Last
                                 </span>
                               )}

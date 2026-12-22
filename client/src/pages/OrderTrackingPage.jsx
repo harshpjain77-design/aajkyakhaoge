@@ -108,7 +108,7 @@ export default function OrderTrackingPage() {
         </div>
       </div>
 
-      <div className="checkout-grid" style={{ gridTemplateColumns: '1.15fr 0.85fr' }}>
+      <div className="split-grid-wide">
         <div className="panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="panel-title" style={{ margin: 0 }}>

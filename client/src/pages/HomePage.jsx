@@ -78,51 +78,26 @@ export default function HomePage() {
 
   return (
     <div className="container">
-      {/* Flagship Campus Drop Entry Banner */}
-      <div
-        style={{
-          marginTop: 22,
-          padding: '16px 20px',
-          borderRadius: 16,
-          background: 'linear-gradient(90deg, #1c1e21 0%, #2d1e14 100%)',
-          color: '#fff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 14,
-          boxShadow: 'var(--shadow-md)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: 12,
-              background: 'rgba(252,128,25,0.2)',
-              color: '#fc8019',
-              display: 'grid',
-              placeItems: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <GraduationCap size={22} />
+      {/* Flagship Campus Drop Entry Banner (Unified Swiggy Theme) */}
+      <div className="home-promo-banner">
+        <div className="home-promo-left">
+          <span className="home-promo-icon">
+            <GraduationCap size={24} />
           </span>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 800 }}>
-              New: Swiggy <span style={{ color: '#fc8019' }}>Campus Drop</span> — ₹7 Hostel Gate Delivery + Budget Buddy AI
+            <div className="home-promo-title">
+              New: Swiggy <span>Campus Drop</span> — ₹7 Hostel Gate Delivery + Budget Buddy
             </div>
-            <div style={{ fontSize: 12.5, color: '#d1d5db' }}>
+            <div className="home-promo-sub">
               Order individually from budget meals, share Lunch (12:30 PM) or Dinner (8:30 PM) drops, and pick up with a sealed bag code.
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Link to="/campus-drop/economics" className="btn btn-outline" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,0.28)', padding: '8px 14px', fontSize: 12 }}>
+        <div className="home-promo-actions">
+          <Link to="/campus-drop/economics" className="btn btn-outline btn-sm">
             Unit Economics
           </Link>
-          <Link to="/campus-drop" className="btn btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>
+          <Link to="/campus-drop" className="btn btn-primary btn-sm">
             Open Campus Drop →
           </Link>
         </div>
@@ -182,10 +157,7 @@ export default function HomePage() {
         </div>
 
         <div className="filter-bar">
-          <span
-            className="filter-chip"
-            style={{ background: 'var(--bg-subtle)', borderColor: 'transparent', cursor: 'default' }}
-          >
+          <span className="filter-chip filter-chip-static">
             <SlidersHorizontal size={14} /> Filters
           </span>
 
