@@ -173,7 +173,8 @@ router.get('/addresses', requireSwiggySession, async (req, res, next) => {
     if (!tool) {
       return res.status(404).json({ error: 'No address tool found on Swiggy MCP server.' });
     }
-    const result = await swiggy.callTool(req.swiggySession, tool.name, {});
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, tool.name, {}, { ttlMs: 300_000, fresh });
     const addresses = normalizeAddressesPayload(result);
     console.log(`[swiggy/addresses] tool=${tool.name} parsed=${addresses.length} dataKeys=${result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'}`);
     return res.json({ toolUsed: tool.name, addresses, ...result });
@@ -244,7 +245,8 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
       });
     }
 
-    const result = await swiggy.callTool(req.swiggySession, tool.name, args);
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, tool.name, args, { ttlMs: 180_000, fresh });
     const normalizedRestaurants = normalizeRestaurantsPayload(result);
     return res.json({
       toolUsed: tool.name,
@@ -300,7 +302,8 @@ router.get('/menu', requireSwiggySession, async (req, res, next) => {
       limit: 100,
     });
 
-    const result = await swiggy.callTool(req.swiggySession, menuTool.name, args);
+    const fresh = req.query.fresh === '1';
+    const result = await swiggy.callToolCached(req.swiggySession, menuTool.name, args, { ttlMs: 300_000, fresh });
     const normalized = normalizeMenuPayload(result);
 
     // Log safe structural summary (no tokens or PII) to diagnose any field drift instantly

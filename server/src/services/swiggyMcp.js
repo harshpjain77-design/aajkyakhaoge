@@ -145,6 +145,8 @@ async function exchangeCodeForSession({ code, state }) {
     mcpSessionId: null,
     tools: null,
     redirectUri: pending.redirectUri,
+    cache: new Map(),
+    inflight: new Map(),
   });
 
   return { sessionId, returnTo: pending.returnTo };
@@ -214,7 +216,7 @@ function parseMcpResponseBody(rawText, contentType) {
   return JSON.parse(rawText);
 }
 
-async function mcpRequest(session, method, params, id = 1) {
+async function mcpRequest(session, method, params, id = 1, attempt = 0) {
   if (Date.now() >= session.expiresAt) {
     await refreshAccessToken(session);
   }
@@ -247,6 +249,18 @@ async function mcpRequest(session, method, params, id = 1) {
   if (res.status === 401) {
     const err = new Error('Swiggy authentication expired. Please reconnect.');
     err.status = 401;
+    throw err;
+  }
+  if (res.status === 429) {
+    const retryAfterSec = Number(res.headers.get('retry-after')) || 2;
+    if (attempt === 0 && retryAfterSec <= 3) {
+      await new Promise((r) => setTimeout(r, retryAfterSec * 1000));
+      return mcpRequest(session, method, params, id, attempt + 1);
+    }
+    const err = new Error(
+      `Swiggy rate limit reached (429). Please wait ${Math.max(10, retryAfterSec)} seconds and try again.`
+    );
+    err.status = 429;
     throw err;
   }
   if (!res.ok) {
@@ -353,6 +367,36 @@ async function callTool(session, name, args = {}) {
   return extractStructuredToolResult(result);
 }
 
+async function callToolCached(session, name, args = {}, { ttlMs = 180_000, fresh = false, executor = callTool } = {}) {
+  if (!session.cache) session.cache = new Map();
+  if (!session.inflight) session.inflight = new Map();
+
+  const key = `${name}:${JSON.stringify(args)}`;
+  if (!fresh) {
+    const hit = session.cache.get(key);
+    if (hit && Date.now() < hit.expiresAt) {
+      return hit.value;
+    }
+  }
+
+  if (session.inflight.has(key)) {
+    return session.inflight.get(key);
+  }
+
+  const promise = (async () => {
+    try {
+      const value = await executor(session, name, args);
+      session.cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      return value;
+    } finally {
+      session.inflight.delete(key);
+    }
+  })();
+
+  session.inflight.set(key, promise);
+  return promise;
+}
+
 function findTool(tools, preferredNames, fallbackPattern) {
   for (const name of preferredNames) {
     const exact = tools.find((t) => t.name === name);
@@ -387,6 +431,7 @@ module.exports = {
   deleteSession,
   ensureInitializedAndTools,
   callTool,
+  callToolCached,
   findTool,
   mapArgsToSchema,
 };

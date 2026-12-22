@@ -121,6 +121,35 @@ test('swiggyNormalizer parses live MCP restaurant & categorized menu shapes clea
   assert.equal(restRes[0].name, 'MTR');
 });
 
+test('callToolCached deduplicates concurrent calls and serves cached results', async () => {
+  const session = {};
+  let calls = 0;
+  const executor = async (_s, name, args) => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    return { name, args, calls };
+  };
+
+  // Concurrent calls share 1 upstream execution
+  const [a, b] = await Promise.all([
+    swiggy.callToolCached(session, 'get_addresses', {}, { ttlMs: 60_000, executor }),
+    swiggy.callToolCached(session, 'get_addresses', {}, { ttlMs: 60_000, executor }),
+  ]);
+  assert.equal(calls, 1);
+  assert.equal(a.calls, 1);
+  assert.equal(b.calls, 1);
+
+  // Subsequent call within TTL uses cache
+  const c = await swiggy.callToolCached(session, 'get_addresses', {}, { ttlMs: 60_000, executor });
+  assert.equal(calls, 1);
+  assert.equal(c.calls, 1);
+
+  // fresh=true bypasses cache
+  const d = await swiggy.callToolCached(session, 'get_addresses', {}, { ttlMs: 60_000, fresh: true, executor });
+  assert.equal(calls, 2);
+  assert.equal(d.calls, 2);
+});
+
 test('optional live Swiggy endpoints stay cleanly disconnected by default and never block zero-auth routes', async () => {
   // Regular zero-auth Swiggy home API still works 100% unauthenticated
   const rests = await fetch(`${baseUrl}/api/restaurants`).then((r) => r.json());

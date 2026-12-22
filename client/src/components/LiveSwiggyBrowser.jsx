@@ -80,6 +80,8 @@ export default function LiveSwiggyBrowser({
 }) {
   const { toast } = useApp();
   const menuTopRef = useRef(null);
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
 
   const [status, setStatus] = useState({ loading: true, connected: false, tools: [] });
   const [addresses, setAddresses] = useState([]);
@@ -151,21 +153,29 @@ export default function LiveSwiggyBrowser({
     try {
       const d = await apiFetch('/api/swiggy/status');
       setStatus({ loading: false, ...d });
-      onStatusChange?.(Boolean(d.connected), d.tools || []);
+      onStatusChangeRef.current?.(Boolean(d.connected), d.tools || []);
       return d;
     } catch (err) {
       setStatus({ loading: false, connected: false, tools: [] });
-      onStatusChange?.(false, []);
+      onStatusChangeRef.current?.(false, []);
       setError(err.message);
       return null;
     }
-  }, [onStatusChange]);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     loadStatus().then((st) => {
-      if (st?.connected) loadAddresses(true);
+      if (!cancelled && st?.connected) {
+        loadAddresses(true);
+      }
     });
-  }, [loadStatus, loadAddresses]);
+    return () => {
+      cancelled = true;
+    };
+    // Run once on mount; manual refreshes invoke loadAddresses directly
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleConnect = () => {
     const origin = encodeURIComponent(window.location.origin);
