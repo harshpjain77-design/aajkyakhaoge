@@ -296,7 +296,7 @@ export default function CampusDropPage() {
     }
   };
 
-  const addToSlotCart = async (itemId) => {
+  const addToSlotCart = async (itemId, source) => {
     try {
       const updated = await apiFetch('/api/campus/cart/items', {
         method: 'POST',
@@ -308,6 +308,7 @@ export default function CampusDropPage() {
           demandTier: campusDemandTier,
           itemId,
           quantity: 1,
+          ...(source ? { source } : {}),
         },
       });
       setOverview((prev) => ({
@@ -596,7 +597,11 @@ export default function CampusDropPage() {
           <select
             className="buddy-input cd-buddy-select"
             value={buddyDiet}
-            onChange={(e) => setBuddyDiet(e.target.value)}
+            onChange={(e) => {
+              const nextDiet = e.target.value;
+              setBuddyDiet(nextDiet);
+              runBudgetBuddy(undefined, true, undefined, nextDiet);
+            }}
             aria-label="Diet preference"
           >
             <option value="auto">Auto Diet</option>
@@ -610,7 +615,13 @@ export default function CampusDropPage() {
             max={500}
             className="buddy-input cd-buddy-budget"
             value={buddyBudget}
-            onChange={(e) => setBuddyBudget(Number(e.target.value))}
+            onChange={(e) => {
+              const nextVal = Number(e.target.value);
+              setBuddyBudget(nextVal);
+              if (nextVal >= 60 && nextVal <= 500) {
+                runBudgetBuddy(undefined, false, nextVal);
+              }
+            }}
             aria-label="Max all-in budget"
           />
           <button type="submit" className="btn btn-primary" disabled={buddyLoading}>
@@ -628,8 +639,9 @@ export default function CampusDropPage() {
               onClick={() => {
                 setBuddyQuery(p);
                 const m = p.match(/(\d{2,3})/);
-                if (m) setBuddyBudget(Number(m[1]));
-                runBudgetBuddy(p);
+                const parsedBudget = m ? Number(m[1]) : undefined;
+                if (parsedBudget) setBuddyBudget(parsedBudget);
+                runBudgetBuddy(p, { budget: parsedBudget }, true);
               }}
             >
               {p}
@@ -637,24 +649,26 @@ export default function CampusDropPage() {
           ))}
         </div>
 
-        {buddyResult && buddyResult.suggestions?.length > 0 && (
-          <div className="buddy-results">
-            {buddyResult.suggestions.map((s) => (
-              <div key={s.id} className="buddy-pick">
-                <div className="buddy-pick-top">
-                  <SafeImage src={s.image} alt={s.name} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                      <span className={`diet-mark ${s.veg ? '' : 'non-veg'}`} />
-                      <span className="cd-brand-label">{s.restaurantName}</span>
+        {buddyResult && (buddyResult.suggestions?.length > 0 || buddyResult.closestAlternatives?.length > 0) && (
+          <div>
+            {buddyResult.suggestions?.length > 0 && (
+              <div className="buddy-results">
+                {buddyResult.suggestions.map((s) => (
+                  <div key={s.id} className="buddy-pick">
+                    <div className="buddy-pick-top">
+                      <SafeImage src={s.image} alt={s.name} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                          <span className={`diet-mark ${s.veg ? '' : 'non-veg'}`} />
+                          <span className="cd-brand-label">{s.restaurantName}</span>
+                        </div>
+                        <div className="cd-pick-name">{s.name}</div>
+                        <div className="cd-pick-price">
+                          ₹{s.priceBreakdown.allInTotal} all-in{' '}
+                          <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.feeTotal ?? s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="cd-pick-name">{s.name}</div>
-                    <div className="cd-pick-price">
-                      ₹{s.priceBreakdown.allInTotal} all-in{' '}
-                      <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.feeTotal ?? s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
-                    </div>
-                  </div>
-                </div>
                 <div className="buddy-reason">{s.reason}</div>
                 <button
                   type="button"
@@ -703,6 +717,8 @@ export default function CampusDropPage() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
           </div>
         )}
       </section>
