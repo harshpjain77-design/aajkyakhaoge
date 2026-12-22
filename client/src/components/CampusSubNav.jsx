@@ -6,10 +6,12 @@ import {
   ClipboardList,
   GraduationCap,
   Package,
+  Sparkles,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { to: '/campus-drop', label: 'Order Drop', icon: GraduationCap, end: true },
+  { to: '/budget-buddy', label: 'Budget Buddy', icon: Sparkles, end: true },
   { to: '/campus-drop/plans', label: 'Meal Plans', icon: CalendarDays, end: false },
   { to: '/campus-drop/forecast', label: 'Provider Forecast', icon: ClipboardList, end: false },
   { to: '/campus-drop/orders', label: 'My Drops', icon: Package, end: false },

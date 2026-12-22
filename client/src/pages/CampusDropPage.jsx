@@ -169,7 +169,7 @@ export default function CampusDropPage() {
     [specialsData, bundledSpecialId]
   );
 
-  const runBudgetBuddy = async (customQuery, overrides = {}) => {
+  const runBudgetBuddy = async (customQuery, overrides = {}, trackSearch = true) => {
     const q = customQuery !== undefined ? customQuery : buddyQuery;
     const effBudget =
       overrides.budget !== undefined
@@ -184,6 +184,7 @@ export default function CampusDropPage() {
           slotId: overrides.slotId || selectedSlotId,
           diet: buddyDiet,
           budget: effBudget,
+          trackSearch,
           fulfillmentMethod: overrides.fulfillment || campusFulfillment,
           hostelId: overrides.hostelId || selectedHostelId,
           timeTier: overrides.timeTier || campusTimeTier,
@@ -263,7 +264,7 @@ export default function CampusDropPage() {
 
   useEffect(() => {
     if (!loading && overview) {
-      runBudgetBuddy(buddyQuery);
+      runBudgetBuddy(buddyQuery, {}, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, selectedSlotId]);
@@ -542,15 +543,41 @@ export default function CampusDropPage() {
         }
       />
 
+      {/* Live Cluster Consolidation Strip (Zero-discount density nudge!) */}
+      {(overview.clusterSummary || []).filter((c) => c.slotId === selectedSlotId).length > 0 && (
+        <div className="cluster-strip">
+          {overview.clusterSummary
+            .filter((c) => c.slotId === selectedSlotId)
+            .map((c) => (
+              <div key={`${c.slotId}-${c.cluster}`} className="cluster-chip-card">
+                <div>
+                  <strong>{c.cluster}</strong> · {c.totalOrders} orders ({c.tripCount} {c.tripCount === 1 ? 'trip' : 'auto-split trips'})
+                  <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
+                    {c.splitRequired ? 'Auto-split > 10 bags for thermal safety' : 'Grouped on 1 rider trip for low ₹7 fee'}
+                  </div>
+                </div>
+                <span className={`status-pill ${c.status === 'LAUNCH_GATE_MET' ? 'DELIVERED' : ''}`}>
+                  ₹{c.contributionPerOrder}/ord
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
+
       {/* Clean Low-Noise Budget Buddy Bar */}
       <section className="cd-buddy">
         <div className="cd-buddy-head">
-          <span className="buddy-badge">
-            <Sparkles size={14} /> Budget Buddy
-          </span>
-          <span className="cd-buddy-hint">
-            Enter your diet &amp; max all-in budget (meal + ₹7 fee + GST)
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span className="buddy-badge">
+              <Sparkles size={14} /> Budget Buddy
+            </span>
+            <span className="cd-buddy-hint">
+              Enter diet &amp; max all-in budget (synced with fulfilment &amp; fees above)
+            </span>
+          </div>
+          <Link to="/budget-buddy" style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand-ink)' }}>
+            Open full Budget Buddy →
+          </Link>
         </div>
 
         <form
@@ -624,7 +651,7 @@ export default function CampusDropPage() {
                     <div className="cd-pick-name">{s.name}</div>
                     <div className="cd-pick-price">
                       ₹{s.priceBreakdown.allInTotal} all-in{' '}
-                      <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
+                      <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.feeTotal ?? s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
                     </div>
                   </div>
                 </div>
@@ -633,12 +660,49 @@ export default function CampusDropPage() {
                   type="button"
                   className="btn btn-outline btn-sm"
                   style={{ width: '100%', color: 'var(--veg-ink)', borderColor: 'var(--veg-border)' }}
-                  onClick={() => addToSlotCart(s.id)}
+                  onClick={() => addToSlotCart(s.id, 'budget-buddy')}
                 >
                   + ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
                 </button>
               </div>
             ))}
+          </div>
+        )}
+        {buddyResult && buddyResult.closestAlternatives?.length > 0 && (
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--warn-border)' }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#92400e', marginBottom: 8 }}>
+              Closest options above budget (clearly marked)
+            </div>
+            <div className="buddy-results">
+              {buddyResult.closestAlternatives.map((s) => (
+                <div key={s.id} className="buddy-pick" style={{ borderColor: 'var(--warn-border)' }}>
+                  <div className="buddy-pick-top">
+                    <SafeImage src={s.image} alt={s.name} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: '#b45309', marginBottom: 2 }}>
+                        +₹{s.overBudgetBy} OVER BUDGET
+                      </div>
+                      <div className="cd-pick-name">{s.name}</div>
+                      <div className="cd-pick-price">
+                        ₹{s.priceBreakdown.allInTotal} all-in{' '}
+                        <span>(₹{s.priceBreakdown.mealPrice}+₹{s.priceBreakdown.feeTotal ?? s.priceBreakdown.studentFee}+₹{s.priceBreakdown.gst})</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="buddy-reason" style={{ background: 'var(--warn-soft)', color: '#92400e' }}>
+                    {s.reason}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => addToSlotCart(s.id, 'budget-buddy')}
+                  >
+                    + ADD TO {activeSlot?.mealType === 'LUNCH' ? 'LUNCH' : 'DINNER'} DROP
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </section>
