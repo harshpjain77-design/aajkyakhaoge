@@ -777,7 +777,14 @@ export default function CampusDropPage() {
                   <div key={item.itemId} className="cart-item-row">
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 700 }}>{item.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{item.restaurantName}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                        <span>{item.restaurantName}</span>
+                        {item.isLiveSwiggy && (
+                          <span className="allin-pill" style={{ padding: '1px 5px', fontSize: 9.5 }}>
+                            Live Swiggy
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="add-control stepper" style={{ marginTop: 0, minWidth: 76, height: 28, boxShadow: 'none' }}>
                       <button type="button" style={{ width: 22, height: 22 }} onClick={() => updateSlotQty(item.itemId, item.quantity - 1)}>−</button>

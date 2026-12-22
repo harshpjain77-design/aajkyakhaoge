@@ -325,6 +325,58 @@ router.post('/cart/items', (req, res, next) => {
   }
 });
 
+// 4b. Add a LIVE Swiggy MCP dish directly into a Campus Drop slot cart!
+const addLiveItemSchema = z.object({
+  slotId: z.enum(['lunch-1230', 'dinner-2030']).default('dinner-2030'),
+  hostelId: z.string().optional(),
+  itemId: z.string().min(1),
+  partnerId: z.string().optional(),
+  restaurantName: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(160),
+  price: z.number().finite().positive().max(10000),
+  veg: z.boolean().optional().default(true),
+  image: z.string().optional().default(''),
+  quantity: z.number().int().min(1).max(10).optional().default(1),
+});
+
+router.post('/cart/live-item', (req, res, next) => {
+  try {
+    const parsed = addLiveItemSchema.parse(req.body);
+    const slot = getSlotById(parsed.slotId);
+    if (!slot || !slot.isOpen) {
+      return res.status(400).json({ error: 'This drop slot is currently full or locked.' });
+    }
+    const cart = getSlotCart(req.guestId, slot.id);
+    if (parsed.hostelId && HOSTELS.some((h) => h.id === parsed.hostelId)) {
+      cart.hostelId = parsed.hostelId;
+    }
+
+    const safeItemId = `live-${parsed.itemId}`;
+    const roundedPrice = Math.round(parsed.price);
+    const existing = cart.items.find((i) => i.itemId === safeItemId);
+    if (existing) {
+      existing.quantity = Math.min(10, existing.quantity + parsed.quantity);
+    } else {
+      cart.items.push({
+        itemId: safeItemId,
+        partnerId: parsed.partnerId || `live-rest-${parsed.restaurantName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        restaurantName: parsed.restaurantName,
+        name: parsed.name,
+        price: roundedPrice,
+        veg: parsed.veg,
+        image: parsed.image,
+        quantity: parsed.quantity,
+        isLiveSwiggy: true,
+      });
+    }
+
+    store.persist();
+    return res.json(serializeSlotCart(req.guestId, slot.id));
+  } catch (err) {
+    return next(err);
+  }
+});
+
 const patchSlotQtySchema = z.object({
   slotId: z.enum(['lunch-1230', 'dinner-2030']),
   quantity: z.number().int().min(0).max(10),
@@ -404,9 +456,9 @@ router.post('/orders', (req, res, next) => {
       }
     }
 
-    // Decrement stock cleanly
+    // Decrement stock cleanly for local catalog dishes (live Swiggy & closing specials skip local stock)
     for (const item of orderItems) {
-      if (item.isClosingSpecial) continue;
+      if (item.isClosingSpecial || item.isLiveSwiggy) continue;
       const base = getAllCampusItems().find((m) => m.id === item.itemId);
       if (base) {
         const curr =

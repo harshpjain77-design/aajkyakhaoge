@@ -153,66 +153,131 @@ function normalizeRestaurants(payload) {
   return Array.from(dedup.values());
 }
 
+function extractNumericPrice(m) {
+  const candidates = [
+    m.price_in_rupees,
+    m.priceInRupees,
+    m.price_rs,
+    m.displayPrice,
+    m.discountedPrice,
+    m.finalPrice,
+    m.final_price,
+    m.itemPrice,
+    m.item_price,
+    m.defaultPrice,
+    m.basePrice,
+    m.price,
+    m.cost,
+    m.mrp,
+    m.amount,
+    Array.isArray(m.variants) ? m.variants[0]?.price : undefined,
+    Array.isArray(m.variantsV2?.pricingModels) ? m.variantsV2.pricingModels[0]?.price : undefined,
+  ];
+  for (let val of candidates) {
+    if (val === undefined || val === null || val === '') continue;
+    if (typeof val === 'string') {
+      const cleaned = Number(val.replace(/[^\d.]/g, ''));
+      if (!Number.isNaN(cleaned) && cleaned > 0) val = cleaned;
+      else continue;
+    }
+    if (typeof val === 'number' && val > 0) {
+      // Heuristic: Swiggy raw integer values >= 1000 without explicit rupee key are paise
+      const explicitRupeeKey =
+        val === m.price_in_rupees || val === m.priceInRupees || val === m.price_rs;
+      if (!explicitRupeeKey && val >= 1000) {
+        return Math.round(val / 100);
+      }
+      return Math.round(val);
+    }
+  }
+  return 0;
+}
+
 function normalizeMenuItems(payload) {
   const data = payload?.data || payload?.raw || null;
-  if (!data) return [];
-  const found = collectObjects(
-    data,
-    (o) => {
-      const name = o.name || o.item_name || o.itemName;
+  const dedup = new Map();
+
+  if (data) {
+    const found = collectObjects(data, (o) => {
+      const name = o.name || o.item_name || o.itemName || o.dishName || o.title;
       if (!name || typeof name !== 'string') return false;
-      const hasPrice =
+      const hasPriceSignal =
         'price' in o ||
         'defaultPrice' in o ||
         'finalPrice' in o ||
+        'final_price' in o ||
         'price_in_rupees' in o ||
-        'discountedPrice' in o;
-      return hasPrice && !('cuisines' in o);
+        'priceInRupees' in o ||
+        'price_rs' in o ||
+        'discountedPrice' in o ||
+        'displayPrice' in o ||
+        'itemPrice' in o ||
+        'item_price' in o ||
+        'basePrice' in o ||
+        'cost' in o ||
+        'mrp' in o ||
+        'amount' in o ||
+        Array.isArray(o.variants);
+      const isRestaurant = 'cuisines' in o || 'avgRatingString' in o || 'sla' in o;
+      return hasPriceSignal && !isRestaurant;
+    });
+
+    for (const m of found) {
+      const name = m.name || m.item_name || m.itemName || m.dishName || m.title;
+      const id = String(m.id ?? m.item_id ?? m.itemId ?? name).trim();
+      if (!id || dedup.has(id)) continue;
+
+      const price = extractNumericPrice(m);
+      const vegClassifier = String(
+        m.itemAttribute?.vegClassifier || m.dietary_info || m.diet || ''
+      ).toUpperCase();
+      const isVeg =
+        m.isVeg === 1 ||
+        m.isVeg === true ||
+        m.veg === true ||
+        m.is_veg === true ||
+        vegClassifier === 'VEG';
+
+      dedup.set(id, {
+        id,
+        name,
+        description: m.description || m.desc || '',
+        price,
+        veg: isVeg,
+        category: m.category || m.categoryName || m.section || '',
+        image:
+          m.imageUrl ||
+          m.image_url ||
+          (m.imageId
+            ? `https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_300/${m.imageId}`
+            : ''),
+      });
     }
-  );
+  }
 
-  const dedup = new Map();
-  for (const m of found) {
-    const name = m.name || m.item_name || m.itemName;
-    const id = String(m.id ?? m.item_id ?? m.itemId ?? name).trim();
-    if (!id || dedup.has(id)) continue;
-
-    let price =
-      m.price_in_rupees ??
-      m.discountedPrice ??
-      m.finalPrice ??
-      m.defaultPrice ??
-      m.price ??
-      0;
-    if (typeof price === 'string') price = Number(price.replace(/[^\d.]/g, '')) || 0;
-    // Swiggy often returns prices in paise (e.g. 24900 -> ₹249)
-    if (typeof price === 'number' && price >= 1000 && !('price_in_rupees' in m)) {
-      price = Math.round(price / 100);
-    }
-
-    const vegClassifier = String(m.itemAttribute?.vegClassifier || m.dietary_info || '').toUpperCase();
-    const isVeg =
-      m.isVeg === 1 ||
-      m.isVeg === true ||
-      m.veg === true ||
-      m.is_veg === true ||
-      vegClassifier === 'VEG';
-
-    dedup.set(id, {
-      id,
-      name,
-      description: m.description || '',
-      price: Number(price) || 0,
-      veg: isVeg,
-      category: m.category || m.categoryName || '',
-      image:
-        m.imageUrl ||
-        m.image_url ||
-        (m.imageId
-          ? `https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_300/${m.imageId}`
-          : ''),
+  // Text/markdown fallback (e.g., "- Masala Dosa — ₹120")
+  if (dedup.size === 0 && payload?.text) {
+    const lines = payload.text.split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      const match = line.match(/[-*•]?\s*\*?\*?([A-Za-z0-9()&,'\- ]{3,70}?)\*?\*?\s*[—\-:|]\s*(?:₹|Rs\.?\s*)(\d{2,4})/);
+      if (match) {
+        const name = match[1].trim();
+        const price = Number(match[2]);
+        if (name && price > 0 && !dedup.has(name)) {
+          dedup.set(name, {
+            id: `txt-${idx}`,
+            name,
+            description: '',
+            price,
+            veg: !/chicken|mutton|egg|fish|prawn|beef|pork/i.test(name),
+            category: 'Menu Item',
+            image: '',
+          });
+        }
+      }
     });
   }
+
   return Array.from(dedup.values());
 }
 
@@ -242,9 +307,57 @@ export default function SwiggyLivePage() {
   const [menuVegOnly, setMenuVegOnly] = useState(false);
   const [menuMaxBudget, setMenuMaxBudget] = useState('');
 
+  // Send live Swiggy dishes straight into Campus Drop slot carts!
+  const [dropSlotId, setDropSlotId] = useState('dinner-2030');
+  const [dropCartCount, setDropCartCount] = useState(0);
+  const [dropCartTotal, setDropCartTotal] = useState(0);
+
   const [showRaw, setShowRaw] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [error, setError] = useState('');
+
+  const refreshDropCart = useCallback(async (slotId) => {
+    try {
+      const c = await apiFetch(`/api/campus/cart?slotId=${slotId}`);
+      setDropCartCount(c.bill?.itemCount || 0);
+      setDropCartTotal(c.bill?.toPay || 0);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshDropCart(dropSlotId);
+  }, [dropSlotId, refreshDropCart]);
+
+  const handleAddLiveDishToDrop = async (item) => {
+    if (!selectedRest) return;
+    if (!item.price || item.price <= 0) {
+      toast('Could not detect price for this dish — check Raw Payload.', 'error');
+      return;
+    }
+    try {
+      const updated = await apiFetch('/api/campus/cart/live-item', {
+        method: 'POST',
+        body: {
+          slotId: dropSlotId,
+          itemId: String(item.id),
+          partnerId: `live-${selectedRest.id}`,
+          restaurantName: selectedRest.name,
+          name: item.name,
+          price: item.price,
+          veg: item.veg,
+          image: item.image || selectedRest.image || '',
+          quantity: 1,
+        },
+      });
+      setDropCartCount(updated.bill?.itemCount || 0);
+      setDropCartTotal(updated.bill?.toPay || 0);
+      toast(`Added "${item.name}" to ${dropSlotId === 'lunch-1230' ? 'Lunch' : 'Dinner'} Drop!`, 'success');
+    } catch (err) {
+      toast(err.message || 'Could not add dish to Campus Drop.', 'error');
+    }
+  };
 
   const activeAddressId = (manualAddressId || selectedAddressId || '').trim();
 
@@ -359,7 +472,10 @@ export default function SwiggyLivePage() {
     setError('');
     setLoadingMenu(true);
     try {
-      const params = new URLSearchParams({ restaurantId: restaurant.id });
+      const params = new URLSearchParams({
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+      });
       if (activeAddressId) params.set('addressId', activeAddressId);
       const data = await apiFetch(`/api/swiggy/menu?${params.toString()}`);
       setMenuPayload(data);
@@ -668,6 +784,15 @@ export default function SwiggyLivePage() {
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <select
+                    value={dropSlotId}
+                    onChange={(e) => setDropSlotId(e.target.value)}
+                    className="filter-select"
+                    aria-label="Target Campus Drop slot"
+                  >
+                    <option value="lunch-1230">Target: Lunch Drop · 12:30 PM</option>
+                    <option value="dinner-2030">Target: Dinner Drop · 8:30 PM</option>
+                  </select>
                   <button
                     type="button"
                     className={`filter-chip ${menuVegOnly ? 'active' : ''}`}
@@ -696,6 +821,7 @@ export default function SwiggyLivePage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span className={`diet-mark ${item.veg ? '' : 'non-veg'}`} />
                         {item.category && <span className="stock-note">{item.category}</span>}
+                        <span className="allin-pill">Live Swiggy</span>
                       </div>
                       <h3 className="dish-name" style={{ marginTop: 6 }}>{item.name}</h3>
                       <div className="dish-price">{item.price > 0 ? `₹${item.price}` : 'Price in Swiggy payload'}</div>
@@ -703,6 +829,14 @@ export default function SwiggyLivePage() {
                     </div>
                     <div className="dish-media">
                       <SafeImage src={item.image} alt={item.name} />
+                      <button
+                        type="button"
+                        className="add-control single"
+                        disabled={!item.price}
+                        onClick={() => handleAddLiveDishToDrop(item)}
+                      >
+                        ADD TO DROP
+                      </button>
                     </div>
                   </div>
                 ))
@@ -725,6 +859,18 @@ export default function SwiggyLivePage() {
             </section>
           )}
         </>
+      )}
+
+      {dropCartCount > 0 && (
+        <Link to="/campus-drop" className="floating-cart-bar">
+          <div>
+            <strong>
+              {dropCartCount} {dropCartCount === 1 ? 'dish' : 'dishes'} in {dropSlotId === 'lunch-1230' ? 'Lunch' : 'Dinner'} Drop
+            </strong>
+            <small>₹{dropCartTotal} all-in (incl. ₹7 drop fee + GST)</small>
+          </div>
+          <span style={{ fontWeight: 800 }}>GO TO CAMPUS DROP →</span>
+        </Link>
       )}
     </div>
   );

@@ -171,6 +171,25 @@ router.get('/addresses', requireSwiggySession, async (req, res, next) => {
   }
 });
 
+function buildTypedArgs(tool, candidates) {
+  const props = tool?.inputSchema?.properties || {};
+  const args = {};
+  for (const [key, rawVal] of Object.entries(candidates)) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+    if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
+    const expectedType = props[key]?.type;
+    if ((expectedType === 'integer' || expectedType === 'number') && typeof rawVal === 'string') {
+      const n = Number(rawVal);
+      args[key] = Number.isNaN(n) ? rawVal : n;
+    } else if (expectedType === 'string' && typeof rawVal !== 'string') {
+      args[key] = String(rawVal);
+    } else {
+      args[key] = rawVal;
+    }
+  }
+  return args;
+}
+
 router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
   try {
     const addressId = String(req.query.addressId || '').trim();
@@ -189,7 +208,7 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
 
     const schemaProps = tool.inputSchema?.properties || {};
     const effectiveQuery = query || 'restaurant';
-    const args = swiggy.mapArgsToSchema(tool, {
+    const args = buildTypedArgs(tool, {
       addressId,
       address_id: addressId,
       query: effectiveQuery,
@@ -202,9 +221,8 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
       limit: 50,
     });
 
-    // Fallback: if tool has a required field not mapped yet, surface clear diagnostic
     const requiredFields = tool.inputSchema?.required || [];
-    const missingRequired = requiredFields.filter((f) => !(f in args) || !args[f]);
+    const missingRequired = requiredFields.filter((f) => !(f in args) || args[f] === '');
     if (missingRequired.length > 0) {
       return res.status(400).json({
         code: 'MISSING_REQUIRED_ARGS',
@@ -230,39 +248,55 @@ router.get('/restaurants', requireSwiggySession, async (req, res, next) => {
 router.get('/menu', requireSwiggySession, async (req, res, next) => {
   try {
     const restaurantId = String(req.query.restaurantId || '').trim();
+    const restaurantName = String(req.query.restaurantName || '').trim();
     const addressId = String(req.query.addressId || '').trim();
     const query = String(req.query.query || '').trim();
     if (!restaurantId) {
       return res.status(400).json({ error: 'restaurantId is required.' });
     }
     const tools = await swiggy.ensureInitializedAndTools(req.swiggySession);
-    const tool = swiggy.findTool(
+    const menuTool = swiggy.findTool(
       tools,
       ['get_restaurant_menu', 'get_menu', 'search_menu'],
       /restaurant.*menu|get.*menu/i
     );
-    if (!tool) {
+    if (!menuTool) {
       return res.status(404).json({
         error: `No menu tool found. Available tools: ${tools.map((t) => t.name).join(', ')}`,
       });
     }
-    const schemaProps = tool.inputSchema?.properties || {};
-    const args = swiggy.mapArgsToSchema(tool, {
+
+    const schemaProps = menuTool.inputSchema?.properties || {};
+    const args = buildTypedArgs(menuTool, {
       restaurantId,
       restaurant_id: restaurantId,
+      menuId: restaurantId,
+      menu_id: restaurantId,
+      resId: restaurantId,
+      res_id: restaurantId,
+      restId: restaurantId,
       id: restaurantId,
       addressId,
       address_id: addressId,
       query,
       searchQuery: query,
       pageSize: 100,
+      page_size: 100,
       limit: 100,
     });
-    const result = await swiggy.callTool(req.swiggySession, tool.name, args);
+
+    const result = await swiggy.callTool(req.swiggySession, menuTool.name, args);
+    console.log(
+      `[swiggy/menu] tool=${menuTool.name} args=${JSON.stringify(args)} dataKeys=${
+        result.data && typeof result.data === 'object' ? Object.keys(result.data).join(',') : 'none'
+      } textLen=${(result.text || '').length}`
+    );
+
     return res.json({
-      toolUsed: tool.name,
+      toolUsed: menuTool.name,
       argsUsed: args,
       schemaProps: Object.keys(schemaProps),
+      restaurantName,
       ...result,
     });
   } catch (err) {

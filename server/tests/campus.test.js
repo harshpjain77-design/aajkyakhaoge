@@ -216,3 +216,33 @@ test('spatial-temporal batch planner auto-splits trips, staggers kitchen prep, a
   assert.ok(ops.data.trips.length >= 1);
   assert.ok(ops.data.mitigations.length >= 4);
 });
+
+test('live Swiggy MCP dishes can be added straight into Campus Drop cart and checked out', async () => {
+  const added = await api('/api/campus/cart/live-item', {
+    method: 'POST',
+    guestId: 'guest-live-bridge',
+    body: {
+      slotId: 'dinner-2030',
+      hostelId: 'hostel-a',
+      itemId: 'swiggy-998811',
+      restaurantName: 'Meghana Foods (Live)',
+      name: 'Meghana Special Chicken Biryani',
+      price: 320,
+      veg: false,
+      quantity: 1,
+    },
+  });
+  assert.equal(added.status, 200);
+  assert.equal(added.data.items.length, 1);
+  assert.equal(added.data.items[0].isLiveSwiggy, true);
+  assert.equal(added.data.bill.studentFee, 7);
+
+  const ord = await api('/api/campus/orders', {
+    method: 'POST',
+    guestId: 'guest-live-bridge',
+    body: { slotId: 'dinner-2030', hostelId: 'hostel-a', paymentMethod: 'UPI' },
+  });
+  assert.equal(ord.status, 201);
+  assert.equal(ord.data.order.items[0].isLiveSwiggy, true);
+  assert.match(ord.data.order.bagCode, /^[A-Z][2-9]-[A-Z][2-9]$/);
+});
