@@ -93,7 +93,7 @@ function buildBatchPlan({ slots, hostels, partners, seedBatches = [], liveOrders
   for (const o of liveOrders) {
     if (o.status === 'CANCELLED') continue;
     const hostel = hostelMap.get(o.hostel.id) || o.hostel;
-    const partnerIds = [...new Set((o.items || []).map((i) => i.partnerId || 'cp-annapurna'))];
+    const partnerIds = [...new Set((o.items || []).map((i) => i.partnerId || 'cp-haldirams'))];
     const maxPrep = Math.max(
       14,
       ...partnerIds.map((pid) => partnerMap.get(pid)?.prepLeadMins || 18)

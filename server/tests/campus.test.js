@@ -77,7 +77,7 @@ test('full Campus Drop lifecycle: verify, separate slot cart, bag code handover,
   const ov = await api('/api/campus/overview');
   assert.equal(ov.status, 200);
   assert.equal(ov.data.slots.length, 2);
-  assert.equal(ov.data.partners.length, 4);
+  assert.equal(ov.data.partners.length, 6);
 
   // Student verification
   const ver = await api('/api/campus/verify', {
@@ -190,8 +190,8 @@ test('spatial-temporal batch planner auto-splits trips, staggers kitchen prep, a
     hostels: h,
     partners: p,
     seedBatches: [
-      { id: 't1', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-annapurna', orderCount: 7 },
-      { id: 't2', slotId: 'dinner-2030', hostelId: 'hostel-b', restaurantId: 'cp-madras-campus', orderCount: 7 },
+      { id: 't1', slotId: 'dinner-2030', hostelId: 'hostel-a', restaurantId: 'cp-haldirams', orderCount: 7 },
+      { id: 't2', slotId: 'dinner-2030', hostelId: 'hostel-b', restaurantId: 'cp-mtr', orderCount: 7 },
     ],
     liveOrders: [],
     maxBagsPerTrip: 10,
@@ -207,8 +207,8 @@ test('spatial-temporal batch planner auto-splits trips, staggers kitchen prep, a
   assert.ok(plan.kitchenTickets[0].prepLeadMins >= plan.kitchenTickets[1].prepLeadMins);
 
   // Dosa ticket must flag CRISP_SENSITIVE
-  const dakshin = plan.kitchenTickets.find((k) => k.partnerId === 'cp-madras-campus');
-  assert.equal(dakshin.hasCrispSensitive, true);
+  const mtr = plan.kitchenTickets.find((k) => k.partnerId === 'cp-mtr');
+  assert.equal(mtr.hasCrispSensitive, true);
 
   // Ops endpoint returns mitigations & live batch tickets
   const ops = await api('/api/campus/ops');

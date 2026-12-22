@@ -283,6 +283,9 @@ export default function CampusDropPage() {
               <Package size={16} /> My Drops {overview.activeOrdersCount > 0 ? `(${overview.activeOrdersCount})` : ''}
             </Link>
 
+            <Link to="/live" className="btn btn-outline btn-sm">
+              Connect Live Swiggy
+            </Link>
             <Link to="/campus-drop/economics" className="btn btn-outline">
               <BarChart3 size={16} /> Unit Economics
             </Link>
@@ -514,7 +517,7 @@ export default function CampusDropPage() {
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  Order individually from <strong>any kitchen below</strong> — all items arrive together in your {activeSlot?.label}.
+                  <strong>6 real partner brands · 24 dishes</strong> — order individually from any kitchen below. Representative campus-slot pricing; use <Link to="/live" style={{ color: 'var(--brand-ink)', fontWeight: 700 }}>/live</Link> for live Swiggy MCP prices.
                 </div>
                 <button
                   type="button"

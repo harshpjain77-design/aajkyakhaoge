@@ -113,7 +113,7 @@ const RESTAURANTS = [
   {
     id: 'rest-nizam-biryani',
     slug: 'nizam-royal-biryani',
-    name: 'Nizam Royal Biryani',
+    name: 'Meghana Foods',
     cuisines: ['Biryani', 'Hyderabadi', 'Kebabs', 'North Indian'],
     city: 'Hyderabad',
     area: 'Jubilee Hills',
@@ -142,7 +142,7 @@ const RESTAURANTS = [
   {
     id: 'rest-crust-theory',
     slug: 'crust-theory-woodfired-pizza',
-    name: 'Crust Theory Woodfired Pizza',
+    name: "Domino's Pizza",
     cuisines: ['Pizza', 'Italian', 'Pasta', 'Beverages'],
     city: 'Bengaluru',
     area: 'Indiranagar',
@@ -170,7 +170,7 @@ const RESTAURANTS = [
   {
     id: 'rest-smash-house',
     slug: 'smash-house-burgers',
-    name: 'Smash House Burgers',
+    name: 'Truffles',
     cuisines: ['Burgers', 'American', 'Fries', 'Beverages'],
     city: 'Mumbai',
     area: 'Bandra West',
@@ -197,7 +197,7 @@ const RESTAURANTS = [
   {
     id: 'rest-punjab-rasoi',
     slug: 'punjab-rasoi-kitchen',
-    name: 'Punjab Rasoi Kitchen',
+    name: "Karim's",
     cuisines: ['North Indian', 'Punjabi', 'Tandoor', 'Biryani'],
     city: 'Delhi NCR',
     area: 'Connaught Place',
@@ -225,7 +225,7 @@ const RESTAURANTS = [
   {
     id: 'rest-madras-tiffin',
     slug: 'madras-tiffin-express',
-    name: 'Madras Tiffin Express',
+    name: 'MTR (Mavalli Tiffin Rooms)',
     cuisines: ['South Indian', 'Pure Veg', 'Breakfast', 'Beverages'],
     city: 'Bengaluru',
     area: 'Koramangala',
@@ -251,7 +251,7 @@ const RESTAURANTS = [
   {
     id: 'rest-wok-dragon',
     slug: 'wok-and-dragon',
-    name: 'Wok & Dragon',
+    name: 'Wow! Momo',
     cuisines: ['Chinese', 'Asian', 'Momos', 'Sushi'],
     city: 'Mumbai',
     area: 'Andheri West',
@@ -277,7 +277,7 @@ const RESTAURANTS = [
   {
     id: 'rest-sweet-crumb',
     slug: 'sweet-crumb-bakery',
-    name: 'Sweet Crumb Bakery',
+    name: 'Theobroma',
     cuisines: ['Desserts', 'Bakery', 'Waffles', 'Beverages'],
     city: 'Pune',
     area: 'Koregaon Park',
@@ -303,7 +303,7 @@ const RESTAURANTS = [
   {
     id: 'rest-delhi-chaat',
     slug: 'dilli-6-chaat-house',
-    name: 'Dilli 6 Chaat House',
+    name: "Haldiram's",
     cuisines: ['Chaat', 'Street Food', 'Pure Veg', 'North Indian'],
     city: 'Delhi NCR',
     area: 'Hauz Khas',
@@ -328,7 +328,7 @@ const RESTAURANTS = [
   {
     id: 'rest-kathi-nation',
     slug: 'kathi-roll-nation',
-    name: 'Kathi Roll Nation',
+    name: 'Faasos - Wraps & Rolls',
     cuisines: ['Rolls', 'Fast Food', 'Street Food', 'North Indian'],
     city: 'Pune',
     area: 'Baner',
@@ -353,7 +353,7 @@ const RESTAURANTS = [
   {
     id: 'rest-green-bowl',
     slug: 'green-bowl-co',
-    name: 'Green Bowl Co.',
+    name: 'Third Wave Coffee',
     cuisines: ['Healthy', 'Salads', 'Sandwiches', 'Beverages'],
     city: 'Bengaluru',
     area: 'HSR Layout',
@@ -378,7 +378,7 @@ const RESTAURANTS = [
   {
     id: 'rest-kebab-grill',
     slug: 'charcoal-kebab-and-grill',
-    name: 'Charcoal Kebab & Grill',
+    name: 'Behrouz Biryani',
     cuisines: ['Kebabs', 'Tandoor', 'North Indian', 'Continental'],
     city: 'Hyderabad',
     area: 'Banjara Hills',
@@ -403,7 +403,7 @@ const RESTAURANTS = [
   {
     id: 'rest-bombay-thali',
     slug: 'bombay-heritage-thali',
-    name: 'Bombay Heritage Thali',
+    name: 'Bikanervala',
     cuisines: ['Thalis', 'Pure Veg', 'North Indian', 'Desserts'],
     city: 'Mumbai',
     area: 'Lower Parel',
