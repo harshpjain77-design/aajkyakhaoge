@@ -56,6 +56,7 @@ function recommendBudgetMeals({
   query = '',
   dietOverride,
   budgetOverride,
+  mood = 'any',
   stockOverrides = {},
   itemRatings = {},
 }) {
@@ -67,15 +68,23 @@ function recommendBudgetMeals({
       : parsed.budget || 150;
 
   const studentFee = slot?.studentFee ?? 7;
+  const soloFee = slot?.soloDeliveryRef ?? 30;
   const gstRate = slot?.gstRate ?? 0.05;
   const slotIsOpen = Boolean(slot?.isOpen);
 
   if (!slotIsOpen) {
     return {
-      parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
+      parsedQuery: { diet, maxBudget, mood, keywords: parsed.keywords },
       slotOpen: false,
       totalMatches: 0,
       fewOptionsUnderBudget: true,
+      filterStats: {
+        totalChecked: items.length,
+        outOfStock: 0,
+        filteredByDiet: 0,
+        overBudget: 0,
+        matched: 0,
+      },
       suggestions: [],
       closestAlternatives: [],
       message: 'This drop slot is locked. Switch to an open slot or enable Demo Open Mode.',
@@ -85,21 +94,44 @@ function recommendBudgetMeals({
   // Step 1: Hard filters ONLY — real prices, real stock, real diet
   const hardFiltered = [];
   const overBudgetEligible = [];
+  const filterStats = {
+    totalChecked: items.length,
+    outOfStock: 0,
+    filteredByDiet: 0,
+    overBudget: 0,
+    matched: 0,
+  };
+
   for (const item of items) {
     const remainingStock =
       stockOverrides[item.id] !== undefined ? stockOverrides[item.id] : item.stock;
-    if (remainingStock <= 0) continue;
+    if (remainingStock <= 0) {
+      filterStats.outOfStock += 1;
+      continue;
+    }
 
-    if (diet === 'veg' && !item.veg) continue;
-    if (diet === 'non-veg' && item.veg) continue;
+    if (diet === 'veg' && !item.veg) {
+      filterStats.filteredByDiet += 1;
+      continue;
+    }
+    if (diet === 'non-veg' && item.veg) {
+      filterStats.filteredByDiet += 1;
+      continue;
+    }
 
     const priceBreakdown = computeAllInItemPrice(item.price, studentFee, gstRate);
+    const soloAllIn = computeAllInItemPrice(item.price, soloFee, gstRate).allInTotal;
+    priceBreakdown.soloAllInTotal = soloAllIn;
+    priceBreakdown.dropSavings = Math.max(0, soloAllIn - priceBreakdown.allInTotal);
+
     if (priceBreakdown.allInTotal <= maxBudget) {
       hardFiltered.push({ item, remainingStock, priceBreakdown });
     } else {
+      filterStats.overBudget += 1;
       overBudgetEligible.push({ item, remainingStock, priceBreakdown });
     }
   }
+  filterStats.matched = hardFiltered.length;
 
   // Step 2: Score & rank by preference match + value-for-money + verified ratings + on-time record
   const scored = hardFiltered.map(({ item, remainingStock, priceBreakdown }) => {
@@ -113,17 +145,21 @@ function recommendBudgetMeals({
       reasons.push(`matches "${matchedKeywords[0]}"`);
     }
 
-    if (parsed.wantsHighProtein && item.protein === 'High') {
-      score += 18;
+    if ((parsed.wantsHighProtein || mood === 'protein') && item.protein === 'High') {
+      score += 22;
       reasons.push('high-protein pick');
     }
-    if (parsed.wantsLight && (item.tags || []).includes('light')) {
-      score += 14;
+    if ((parsed.wantsLight || mood === 'light') && (item.tags || []).includes('light')) {
+      score += 20;
       reasons.push('light & easy meal');
     }
-    if (parsed.wantsFilling && (item.tags || []).includes('filling')) {
-      score += 12;
+    if ((parsed.wantsFilling || mood === 'filling') && (item.tags || []).includes('filling')) {
+      score += 18;
       reasons.push('filling campus favorite');
+    }
+    if (mood === 'fastest') {
+      score += Math.round((item.onTimeRate - 80) * 2.2);
+      if (item.onTimeRate >= 93) reasons.unshift(`${item.onTimeRate}% on-time`);
     }
 
     // Value headroom inside budget (keeps student saving)
@@ -221,10 +257,11 @@ function recommendBudgetMeals({
   }
 
   return {
-    parsedQuery: { diet, maxBudget, keywords: parsed.keywords },
+    parsedQuery: { diet, maxBudget, mood, keywords: parsed.keywords },
     slotOpen: true,
     totalMatches: scored.length,
     fewOptionsUnderBudget,
+    filterStats,
     suggestions: top3,
     closestAlternatives,
     message,

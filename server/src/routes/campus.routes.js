@@ -298,6 +298,7 @@ const buddySchema = z.object({
   slotId: z.string().optional().default('dinner-2030'),
   diet: z.enum(['auto', 'any', 'veg', 'non-veg']).optional().default('auto'),
   budget: z.number().min(50).max(1000).optional(),
+  mood: z.enum(['any', 'filling', 'light', 'protein', 'fastest']).optional().default('any'),
   trackSearch: z.boolean().optional().default(true),
 });
 
@@ -312,6 +313,7 @@ router.post('/budget-buddy', (req, res, next) => {
       query: parsed.query,
       dietOverride: parsed.diet,
       budgetOverride: parsed.budget,
+      mood: parsed.mood,
       stockOverrides: campus.stockOverrides,
       itemRatings: campus.itemRatings,
     });

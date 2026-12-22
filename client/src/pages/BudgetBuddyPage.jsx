@@ -16,12 +16,28 @@ import SafeImage from '../components/SafeImage';
 import '../styles/budgetBuddy.css';
 
 const BUDGET_PRESETS = [120, 150, 180, 220];
-const CRAVING_CHIPS = [
-  { label: 'Veg under ₹150', diet: 'veg', budget: 150, query: 'veg' },
-  { label: 'High protein', diet: 'any', budget: 180, query: 'high protein' },
-  { label: 'Light & quick', diet: 'veg', budget: 120, query: 'light' },
-  { label: 'Biryani / filling', diet: 'any', budget: 180, query: 'biryani filling' },
+const MOOD_PILLS = [
+  { key: 'any', label: 'Any mood' },
+  { key: 'filling', label: 'Filling' },
+  { key: 'light', label: 'Light' },
+  { key: 'protein', label: 'High Protein' },
+  { key: 'fastest', label: 'Fastest' },
 ];
+const PREFS_KEY = 'bb_prefs_v1';
+
+function loadSavedPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      diet: ['any', 'veg', 'non-veg'].includes(parsed.diet) ? parsed.diet : 'veg',
+      budget: Number(parsed.budget) >= 50 && Number(parsed.budget) <= 1000 ? Number(parsed.budget) : 150,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export default function BudgetBuddyPage() {
   const { toast } = useApp();
@@ -30,11 +46,14 @@ export default function BudgetBuddyPage() {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Step 1 inputs
+  const initialPrefs = useMemo(() => loadSavedPrefs(), []);
+
+  // Step 1 inputs (remembers last budget & diet)
   const [slotId, setSlotId] = useState('dinner-2030');
   const [hostelId, setHostelId] = useState('hostel-a');
-  const [diet, setDiet] = useState('veg');
-  const [budget, setBudget] = useState(150);
+  const [diet, setDiet] = useState(initialPrefs?.diet || 'veg');
+  const [budget, setBudget] = useState(initialPrefs?.budget || 150);
+  const [mood, setMood] = useState('any');
   const [query, setQuery] = useState('');
 
   // Step 2 results
@@ -88,10 +107,19 @@ export default function BudgetBuddyPage() {
     loadInitial();
   }, [loadInitial]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ diet, budget }));
+    } catch {
+      // ignore storage errors
+    }
+  }, [diet, budget]);
+
   const runSearch = useCallback(
     async ({
       nextBudget = budget,
       nextDiet = diet,
+      nextMood = mood,
       nextQuery = query,
       nextSlotId = slotId,
       trackSearch = true,
@@ -105,6 +133,7 @@ export default function BudgetBuddyPage() {
             slotId: nextSlotId,
             diet: nextDiet,
             budget: Number(nextBudget) || 150,
+            mood: nextMood,
             trackSearch,
           },
         });
@@ -117,7 +146,7 @@ export default function BudgetBuddyPage() {
         setSearching(false);
       }
     },
-    [budget, diet, query, slotId, toast]
+    [budget, diet, mood, query, slotId, toast]
   );
 
   // Silent initial preview (does not inflate search-to-order metric)
@@ -262,6 +291,11 @@ export default function BudgetBuddyPage() {
             <span>All-in total</span>
             <span>₹{item.priceBreakdown.allInTotal}</span>
           </div>
+          {item.priceBreakdown.dropSavings > 0 && (
+            <div style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: 'var(--veg-ink)' }}>
+              vs ₹{item.priceBreakdown.soloAllInTotal} solo · saves ₹{item.priceBreakdown.dropSavings}
+            </div>
+          )}
         </div>
 
         <div className={`bb-reason ${isClosest ? 'closest' : ''}`}>{item.reason}</div>
@@ -487,25 +521,23 @@ export default function BudgetBuddyPage() {
                 </button>
               </div>
 
-              <div className="bb-chips">
-                {CRAVING_CHIPS.map((chip) => (
+              <div className="bb-chips" aria-label="Mood filters">
+                {MOOD_PILLS.map((pill) => (
                   <button
-                    key={chip.label}
+                    key={pill.key}
                     type="button"
                     className="buddy-chip"
+                    style={
+                      mood === pill.key
+                        ? { background: 'var(--brand-soft)', borderColor: 'var(--brand)', color: 'var(--brand-ink)' }
+                        : undefined
+                    }
                     onClick={() => {
-                      setDiet(chip.diet);
-                      setBudget(chip.budget);
-                      setQuery(chip.query);
-                      runSearch({
-                        nextDiet: chip.diet,
-                        nextBudget: chip.budget,
-                        nextQuery: chip.query,
-                        trackSearch: true,
-                      });
+                      setMood(pill.key);
+                      runSearch({ nextMood: pill.key, trackSearch: true });
                     }}
                   >
-                    {chip.label}
+                    {pill.label}
                   </button>
                 ))}
               </div>
@@ -538,14 +570,43 @@ export default function BudgetBuddyPage() {
 
             {result && (
               <>
-                <div className={`bb-status-banner ${result.fewOptionsUnderBudget ? 'warn' : ''}`}>
-                  {result.fewOptionsUnderBudget ? (
-                    <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                  ) : (
-                    <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                <div className={`bb-status-banner ${result.fewOptionsUnderBudget ? 'warn' : ''}`} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 260px' }}>
+                    {result.fewOptionsUnderBudget ? (
+                      <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                    ) : (
+                      <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                    )}
+                    <span>{result.message}</span>
+                  </div>
+                  {result.fewOptionsUnderBudget && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '6px 12px', fontSize: 12, background: '#fff', whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        const bumped = Math.min(1000, (Number(result.parsedQuery?.maxBudget || budget) || 150) + 20);
+                        setBudget(bumped);
+                        runSearch({ nextBudget: bumped, trackSearch: true });
+                      }}
+                    >
+                      Try ₹{Math.min(1000, (Number(result.parsedQuery?.maxBudget || budget) || 150) + 20)}
+                    </button>
                   )}
-                  <span>{result.message}</span>
                 </div>
+
+                {result.filterStats && (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600, marginBottom: 12 }}>
+                    Checked <strong>{result.filterStats.totalChecked}</strong> dishes
+                    {(() => {
+                      const parts = [];
+                      if (result.filterStats.outOfStock > 0) parts.push(`${result.filterStats.outOfStock} sold out`);
+                      if (result.filterStats.filteredByDiet > 0) parts.push(`${result.filterStats.filteredByDiet} wrong diet`);
+                      if (result.filterStats.overBudget > 0) parts.push(`${result.filterStats.overBudget} over budget`);
+                      return parts.length > 0 ? ` · hid ${parts.join(', ')}` : '';
+                    })()}
+                  </div>
+                )}
 
                 {result.suggestions?.length > 0 && (
                   <div className="bb-results-grid">
@@ -648,6 +709,26 @@ export default function BudgetBuddyPage() {
                   {activeCart.bill.studentSavings > 0 && (
                     <div style={{ marginTop: 5, fontSize: 11.5, fontWeight: 700, color: 'var(--veg-ink)' }}>
                       Saves ₹{activeCart.bill.studentSavings} vs solo delivery
+                    </div>
+                  )}
+                  {weeklyStatus.weeklyBudget !== null && (
+                    <div
+                      style={{
+                        marginTop: 5,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color:
+                          weeklyStatus.remainingThisWeek !== null && activeCart.bill.toPay <= weeklyStatus.remainingThisWeek
+                            ? 'var(--veg-ink)'
+                            : '#b45309',
+                      }}
+                    >
+                      {weeklyStatus.remainingThisWeek !== null && activeCart.bill.toPay <= weeklyStatus.remainingThisWeek
+                        ? `Fits your ₹${weeklyStatus.remainingThisWeek} left this week`
+                        : `Puts you ₹${Math.max(
+                            0,
+                            activeCart.bill.toPay - (weeklyStatus.remainingThisWeek || 0) + (weeklyStatus.overWeeklyBy || 0)
+                          )} over your optional weekly budget`}
                     </div>
                   )}
                 </div>
